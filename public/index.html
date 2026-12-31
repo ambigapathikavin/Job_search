@@ -291,6 +291,12 @@
       background: var(--surface);
     }
     .btn-danger:hover:not(:disabled) { background: var(--red-soft); border-color: #fca5a5; }
+    .btn-danger-solid {
+      background: var(--red);
+      border-color: var(--red);
+      color: #fff;
+    }
+    .btn-danger-solid:hover:not(:disabled) { background: #b91c1c; border-color: #b91c1c; }
     .btn-ghost {
       border-color: transparent;
       background: transparent;
@@ -428,7 +434,7 @@
     .table-wrap { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; }
     th, td {
-      padding: 11px 14px;
+      padding: 10px 10px;
       border-bottom: 1px solid var(--border);
       text-align: left;
       vertical-align: middle;
@@ -448,10 +454,10 @@
     .cell-sub { font-size: 12px; color: var(--ink-muted); margin-top: 1px; }
     .cell-select {
       width: auto;
-      min-width: 96px;
-      max-width: 148px;
+      min-width: 84px;
+      max-width: 126px;
       height: 28px;
-      padding: 2px 7px;
+      padding: 2px 6px;
       font-size: 12px;
       border-color: transparent;
       background: transparent;
@@ -1039,7 +1045,8 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
               <button class="btn btn-sm" onclick="postAction('/api/scheduler/run', 'Scheduler tick finished.')">Run Scheduler Now</button>
               <button class="btn btn-sm" onclick="postAction('/api/actions/reset-retries', 'Retry timers cleared.')">Reset Retry Timers</button>
               <button class="btn btn-sm btn-danger" onclick="if(confirm('Reset internal daily send counter and circuit breaker?')) postAction('/api/actions/reset-quota', 'Quota counter reset.')">Reset Quota Breaker</button>
-              <button class="btn btn-sm btn-danger" onclick="deleteAllContacts()">Delete All Contacts</button>
+              <span style="width:1px;background:var(--border);margin:0 2px;"></span>
+              <button class="btn btn-sm btn-danger-solid" onclick="deleteAllContacts()">Delete All Contacts</button>
             </div>
           </div>
 
@@ -1120,7 +1127,7 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
           <div class="email-meta-row"><span class="email-meta-k">Subject</span><span id="previewSubject" style="font-weight:600;"></span></div>
           <div class="email-meta-row"><span class="email-meta-k">Resume</span><span id="previewAttachment"></span></div>
         </div>
-        <iframe id="previewFrame" sandbox="allow-popups allow-popups-to-escape-sandbox" style="width:100%;min-height:360px;border:1px solid var(--border);border-radius:var(--radius);background:#fff;"></iframe>
+        <div id="previewFrameHost"></div>
       </div>
       <div class="drawer-foot">
         <button class="btn" onclick="closePreview()">Cancel</button>
@@ -1238,6 +1245,7 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
       document.getElementById("pageTitle").textContent = t;
       document.getElementById("pageDesc").textContent = d;
       document.getElementById("topbarActions").style.display = view === "pipeline" ? "flex" : "none";
+      window.scrollTo({ top: 0, behavior: "auto" });
     }
 
     document.querySelectorAll(".nav-item").forEach(btn => btn.addEventListener("click", () => switchView(btn.dataset.view)));
@@ -1820,9 +1828,14 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
         document.getElementById("previewAttachment").innerHTML = r.resume.error
           ? `<span style="color:var(--red);">${esc(r.resume.error)}</span>`
           : `<a class="pdf-link" style="margin:0;" href="/uploads/${encodeURIComponent(r.resume.storedName)}" target="_blank">${esc(r.resume.fileName)}</a> <span class="cell-sub">(${esc(r.resume.source)})</span>`;
-        const frame = document.getElementById("previewFrame");
+        const host = document.getElementById("previewFrameHost");
+        host.innerHTML = "";
+        const frame = document.createElement("iframe");
+        frame.setAttribute("sandbox", "allow-popups allow-popups-to-escape-sandbox");
+        frame.style.cssText = "width:100%;min-height:360px;border:1px solid var(--border);border-radius:var(--radius);background:#fff;display:block;";
         const content = r.htmlBody ||
           `<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.6;color:#111;white-space:pre-wrap;">${esc(r.plainBody || "")}</div>`;
+        host.appendChild(frame);
         frame.srcdoc = `<!DOCTYPE html><html><head><meta charset="utf-8"><base target="_blank"></head><body style="margin:18px 20px;background:#fff;">${content}</body></html>`;
 
         const w = document.getElementById("previewWarnings");
