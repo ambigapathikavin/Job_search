@@ -1,6 +1,7 @@
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
+const crypto = require("crypto");
 const {
   UPLOADS_DIR,
   CONTACT_TYPES,
@@ -28,7 +29,54 @@ const {
 const { sendSmtpEmail } = require("./lib/smtp");
 
 const PORT = Number(process.env.PORT || 3000);
+const HOST = process.env.HOST || "0.0.0.0";
+const APP_PASSWORD = String(process.env.APP_PASSWORD || "");
+const SESSION_COOKIE = "rs_session";
+const SESSION_SECRET = process.env.SESSION_SECRET ||
+  crypto.createHash("sha256").update("referral-studio:" + APP_PASSWORD).digest("hex");
 const PUBLIC_DIR = path.join(__dirname, "public");
+
+function parseCookies(req) {
+  const header = String(req.headers.cookie || "");
+  const out = {};
+  header.split(";").forEach((part) => {
+    const idx = part.indexOf("=");
+    if (idx === -1) return;
+    const k = part.slice(0, idx).trim();
+    const v = part.slice(idx + 1).trim();
+    if (k) out[k] = decodeURIComponent(v);
+  });
+  return out;
+}
+
+function signSession(exp) {
+  const payload = String(exp);
+  const sig = crypto.createHmac("sha256", SESSION_SECRET).update(payload).digest("hex");
+  return `${payload}.${sig}`;
+}
+
+function verifySession(token) {
+  if (!token || !token.includes(".")) return false;
+  const [payload, sig] = token.split(".");
+  const exp = Number(payload);
+  if (!Number.isFinite(exp) || Date.now() > exp) return false;
+  const expected = crypto.createHmac("sha256", SESSION_SECRET).update(payload).digest("hex");
+  const a = Buffer.from(sig || "", "utf8");
+  const b = Buffer.from(expected, "utf8");
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+function isAuthenticated(req) {
+  if (!APP_PASSWORD) return true;
+  const cookies = parseCookies(req);
+  return verifySession(cookies[SESSION_COOKIE]);
+}
+
+function safePasswordEqual(input, expected) {
+  const a = crypto.createHash("sha256").update(String(input || "")).digest();
+  const b = crypto.createHash("sha256").update(String(expected || "")).digest();
+  return crypto.timingSafeEqual(a, b);
+}
 
 // Built-in background scheduler state (zero dependency on Apps Script / Google Sheets)
 const SCHEDULER_STATE = {
@@ -216,6 +264,7 @@ function buildBootstrap(db) {
 
   return {
     status: {
+      authEnabled: Boolean(APP_PASSWORD),
       dryRun,
       withinWindow,
       smtpConfigured,
@@ -423,11 +472,51 @@ const server = http.createServer(async (req, res) => {
   const method = req.method;
 
   try {
-    // Static frontend
+    // Public health check for cloud hosts (Render / Railway)
+    if (method === "GET" && pathname === "/api/health") {
+      return sendJson(res, 200, { ok: true, time: new Date().toISOString() });
+    }
+
+    // Auth endpoints
+    if (method === "POST" && pathname === "/api/auth/login") {
+      if (!APP_PASSWORD) return sendJson(res, 200, { ok: true });
+      const body = await readJsonBody(req);
+      if (!safePasswordEqual(body.password, APP_PASSWORD)) {
+        return sendJson(res, 401, { ok: false, error: "Incorrect password." });
+      }
+      const exp = Date.now() + 7 * 24 * 60 * 60 * 1000;
+      const token = signSession(exp);
+      const secureFlag = req.headers["x-forwarded-proto"] === "https" ? "; Secure" : "";
+      res.writeHead(200, {
+        "Content-Type": "application/json; charset=utf-8",
+        "Set-Cookie": `${SESSION_COOKIE}=${encodeURIComponent(token)}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${7 * 86400}${secureFlag}`
+      });
+      return res.end(JSON.stringify({ ok: true }));
+    }
+
+    if (method === "POST" && pathname === "/api/auth/logout") {
+      res.writeHead(200, {
+        "Content-Type": "application/json; charset=utf-8",
+        "Set-Cookie": `${SESSION_COOKIE}=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0`
+      });
+      return res.end(JSON.stringify({ ok: true }));
+    }
+
+    // Static frontend (shows login screen if APP_PASSWORD is set and not signed in)
     if (method === "GET" && (pathname === "/" || pathname === "/index.html")) {
+      if (!isAuthenticated(req)) {
+        const loginHtml = fs.readFileSync(path.join(PUBLIC_DIR, "login.html"), "utf8");
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+        return res.end(loginHtml);
+      }
       const html = fs.readFileSync(path.join(PUBLIC_DIR, "index.html"), "utf8");
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
       return res.end(html);
+    }
+
+    // Require session for all remaining API routes and uploaded PDFs
+    if (!isAuthenticated(req)) {
+      return sendJson(res, 401, { ok: false, error: "Authentication required." });
     }
 
     // Serve uploaded PDF safely
@@ -841,6 +930,11 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, "127.0.0.1", () => {
-  console.log(`Universal Job Automation website running at http://localhost:${PORT}`);
+server.listen(PORT, HOST, () => {
+  console.log(`Referral Studio running at http://${HOST}:${PORT}`);
+  if (!APP_PASSWORD) {
+    console.log("Note: APP_PASSWORD is not set (auth disabled for local use). Set APP_PASSWORD before deploying publicly.");
+  } else {
+    console.log("Password protection: ENABLED");
+  }
 });

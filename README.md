@@ -31,3 +31,12 @@ Open **http://localhost:3000** in your browser.
 
 - `data/db.json` — Contacts, settings, templates, quota counters, and logs (gitignored).
 - `uploads/` — Uploaded resume PDF files (gitignored).
+
+## Use on Mobile Anywhere (24/7 Cloud Hosting)
+
+This repo includes `render.yaml` and `Dockerfile` with built-in password protection (`APP_PASSWORD`) and persistent disk paths (`DATA_DIR`, `UPLOADS_DIR`).
+
+1. On **Render** (or **Railway**), create a new Web Service connected to `ambigapathikavin/Job_search`.
+2. Mount a persistent disk at `/var/data` (automatically configured by `render.yaml`).
+3. Set environment variable **`APP_PASSWORD`** to a strong password of your choice.
+4. Open your HTTPS URL on your phone, sign in with `APP_PASSWORD`, upload your PDFs, and configure **Settings → Gmail SMTP** and **Automatic Scheduler**.
