@@ -2,7 +2,14 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#18181b" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Referral Studio" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/icon.svg" />
   <title>Job Outreach — Referral Studio</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -706,14 +713,54 @@
     .toast.show { display: block; }
     .toast.err { background: #991b1b; }
 
+    /* Mobile Bottom Tab Bar (hidden on laptop/desktop) */
+    .mobile-nav {
+      display: none;
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 60;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+      grid-template-columns: repeat(5, 1fr);
+      gap: 2px;
+    }
+    .mobile-tab {
+      border: 0;
+      background: transparent;
+      color: var(--ink-muted);
+      font: inherit;
+      font-size: 10.5px;
+      font-weight: 500;
+      padding: 6px 2px;
+      border-radius: 6px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      cursor: pointer;
+    }
+    .mobile-tab svg { width: 18px; height: 18px; }
+    .mobile-tab.active { color: var(--ink); font-weight: 600; background: var(--surface-muted); }
+
     /* Responsive */
     @media (max-width: 900px) {
       .shell { grid-template-columns: 1fr; }
-      aside.sidebar { position: relative; height: auto; border-right: 0; border-bottom: 1px solid var(--border); }
+      aside.sidebar { display: none; }
+      .mobile-nav { display: grid; }
+      .topbar { padding: 14px 16px 12px; flex-direction: column; align-items: flex-start; }
+      .topbar-actions { width: 100%; }
+      .topbar-actions .btn { flex: 1; }
+      .content { padding: 14px 14px 92px; }
+      .dry-strip { padding: 7px 14px; font-size: 12px; }
       .metrics { grid-template-columns: repeat(2, 1fr); }
       .settings-section { grid-template-columns: 1fr; gap: 12px; }
       .tpl-layout { grid-template-columns: 1fr; }
       .tpl-list { border-right: 0; border-bottom: 1px solid var(--border); }
+      .search-box { width: 100%; }
+      .toast { right: 14px; left: 14px; bottom: 76px; max-width: none; }
     }
   </style>
 </head>
@@ -1034,6 +1081,29 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
     </div>
   </div>
 
+  <nav class="mobile-nav" aria-label="Mobile navigation">
+    <button class="mobile-tab active" data-mview="pipeline" onclick="switchView('pipeline')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18"/></svg>
+      <span>Pipeline</span>
+    </button>
+    <button class="mobile-tab" data-mview="import" onclick="switchView('import')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 5v14M5 12h14"/></svg>
+      <span>Import</span>
+    </button>
+    <button class="mobile-tab" data-mview="resumes" onclick="switchView('resumes')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
+      <span>Resumes</span>
+    </button>
+    <button class="mobile-tab" data-mview="settings" onclick="switchView('settings')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+      <span>Settings</span>
+    </button>
+    <button class="mobile-tab" data-mview="logs" onclick="switchView('logs')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 8v4l3 3"/><circle cx="12" cy="12" r="9"/></svg>
+      <span>Logs</span>
+    </button>
+  </nav>
+
   <div id="toast" class="toast"></div>
 
   <script>
@@ -1109,6 +1179,7 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
     function switchView(view) {
       STATE.view = view;
       document.querySelectorAll(".nav-item").forEach(b => b.classList.toggle("active", b.dataset.view === view));
+      document.querySelectorAll(".mobile-tab").forEach(b => b.classList.toggle("active", b.dataset.mview === view));
       document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.id === "view-" + view));
       const [t, d] = PAGE_META[view];
       document.getElementById("pageTitle").textContent = t;
@@ -1308,7 +1379,11 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
       try {
         await api(`/api/contacts/${id}`, { method: "PATCH", body: JSON.stringify(patch) });
         showToast("Saved changes.");
-        loadBootstrap();
+        if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+
+    loadBootstrap();
       } catch (err) { showToast(err.message, "err"); }
     }
 
@@ -1317,7 +1392,11 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
       try {
         await api(`/api/contacts/${id}`, { method: "DELETE" });
         showToast("Contact deleted.");
-        loadBootstrap();
+        if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+
+    loadBootstrap();
       } catch (err) { showToast(err.message, "err"); }
     }
 
@@ -1503,7 +1582,11 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
             body: JSON.stringify({ fileName: file.name, base64Data: reader.result, target, contactId })
           });
           showToast(`Uploaded ${res.resume.originalName}.`);
-          loadBootstrap();
+          if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+
+    loadBootstrap();
         } catch (err) { showToast(err.message, "err"); }
       };
       reader.readAsDataURL(file);
@@ -1563,7 +1646,11 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
           body: JSON.stringify({ subject: document.getElementById("tplSubj").value, initialBody: document.getElementById("tplBody").value })
         });
         showToast("Template saved.");
-        loadBootstrap();
+        if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+
+    loadBootstrap();
       } catch (err) { showToast(err.message, "err"); }
     }
 
@@ -1613,7 +1700,11 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
       try {
         await api("/api/settings", { method: "POST", body: JSON.stringify({ entries }) });
         showToast("Settings saved.");
-        loadBootstrap();
+        if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+
+    loadBootstrap();
       } catch (err) { showToast(err.message, "err"); }
     }
 
@@ -1650,7 +1741,11 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
       try {
         const res = await api(`/api/contacts/${id}/send`, { method: "POST", body: JSON.stringify({ stage: "INITIAL" }) });
         showToast(res.message);
-        loadBootstrap();
+        if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+
+    loadBootstrap();
       } catch (err) { showToast(err.message, "err"); }
     }
 
@@ -1658,7 +1753,11 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
       try {
         const res = await api("/api/send/batch", { method: "POST" });
         showToast(res.message);
-        loadBootstrap();
+        if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+
+    loadBootstrap();
       } catch (err) { showToast(err.message, "err"); }
     }
 
@@ -1666,7 +1765,11 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
       try {
         const res = await api("/api/followups/run", { method: "POST" });
         showToast(res.message);
-        loadBootstrap();
+        if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+
+    loadBootstrap();
       } catch (err) { showToast(err.message, "err"); }
     }
 
@@ -1679,7 +1782,11 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
       try {
         const res = await api(url, { method: "POST" });
         showToast(res.message || msg);
-        loadBootstrap();
+        if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+
+    loadBootstrap();
       } catch (err) { showToast(err.message, "err"); }
     }
 
@@ -1708,6 +1815,10 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
         }).join("")}
         </tbody>
       </table>`;
+    }
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
     }
 
     loadBootstrap();

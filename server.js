@@ -477,6 +477,18 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { ok: true, time: new Date().toISOString() });
     }
 
+    // Public PWA assets so phones can install the app cleanly
+    if (method === "GET" && (pathname === "/manifest.json" || pathname === "/sw.js" || pathname === "/icon.svg")) {
+      const mimeMap = {
+        "/manifest.json": "application/manifest+json; charset=utf-8",
+        "/sw.js": "application/javascript; charset=utf-8",
+        "/icon.svg": "image/svg+xml"
+      };
+      const file = fs.readFileSync(path.join(PUBLIC_DIR, pathname.slice(1)));
+      res.writeHead(200, { "Content-Type": mimeMap[pathname], "Cache-Control": "no-cache" });
+      return res.end(file);
+    }
+
     // Auth endpoints
     if (method === "POST" && pathname === "/api/auth/login") {
       if (!APP_PASSWORD) return sendJson(res, 200, { ok: true });
