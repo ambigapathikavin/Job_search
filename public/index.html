@@ -795,6 +795,10 @@
         </div>
         <div class="sidebar-meta">
           <span id="sideWindow">Window —</span>
+          <span id="sideSched">Auto: Off</span>
+        </div>
+        <div style="margin-top:6px;display:flex;justify-content:space-between;align-items:center;">
+          <span id="sideNext" style="font-size:10.5px;color:var(--ink-muted);"></span>
           <button onclick="loadBootstrap()" style="border:0;background:none;padding:0;color:var(--ink-secondary);cursor:pointer;font-size:11px;font-weight:500;">Refresh</button>
         </div>
       </div>
@@ -936,6 +940,7 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
               <div><label class="field-label">Template Profile</label><select id="addProfile"></select></div>
               <div><label class="field-label">Resume Type</label><select id="addResumeType"></select></div>
               <div><label class="field-label">Queue for Send?</label><select id="addSend"><option value="No">No — review first</option><option value="Yes">Yes — ready to send</option></select></div>
+              <div><label class="field-label">Schedule Send Time (optional)</label><input id="addScheduledAt" type="datetime-local" /></div>
             </div>
             <div style="margin-top:14px;"><label class="field-label">Notes</label><input id="addNotes" type="text" placeholder="Optional context for this contact" /></div>
             <div style="margin-top:18px; display:flex; justify-content:flex-end;">
@@ -973,6 +978,7 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
               <div class="field-hint" style="margin-top:2px;">Reset internal retry queues or today's local send counter without affecting Google's actual limits.</div>
             </div>
             <div style="display:flex; gap:8px;">
+              <button class="btn btn-sm" onclick="postAction('/api/scheduler/run', 'Scheduler tick finished.')">Run Scheduler Now</button>
               <button class="btn btn-sm" onclick="postAction('/api/actions/reset-retries', 'Retry timers cleared.')">Reset Retry Timers</button>
               <button class="btn btn-sm btn-danger" onclick="if(confirm('Reset internal daily send counter and circuit breaker?')) postAction('/api/actions/reset-quota', 'Quota counter reset.')">Reset Quota Breaker</button>
             </div>
@@ -1060,6 +1066,11 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
         keys: ["SMTP Host", "SMTP Port", "SMTP User", "SMTP App Password"]
       },
       {
+        title: "Automatic Scheduler",
+        desc: "Sends queued emails and due follow-ups automatically while this server is running (zero Google Apps Script required).",
+        keys: ["Scheduler Enabled", "Scheduler Interval Minutes"]
+      },
+      {
         title: "Safety & Sending Limits",
         desc: "Protect your Gmail account from accidental sends and rate limits.",
         keys: ["Dry Run", "Send Initial Emails", "Daily Gmail Send Budget", "Max Initial Emails Per Run", "Max Follow-ups Per Run", "Blocked Recipient Emails", "Retry Failed Emails", "Retry Delay Hours", "Send Window Enabled", "Send Window Start Hour", "Send Window End Hour"]
@@ -1071,7 +1082,7 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
       }
     ];
 
-    const YES_NO_KEYS = ["Dry Run", "Send Initial Emails", "Send Follow-up 1", "Send Follow-up 2", "Retry Failed Emails", "Send Window Enabled"];
+    const YES_NO_KEYS = ["Dry Run", "Send Initial Emails", "Send Follow-up 1", "Send Follow-up 2", "Retry Failed Emails", "Send Window Enabled", "Scheduler Enabled"];
 
     function esc(s) {
       return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -1176,6 +1187,11 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
       document.getElementById("dryStrip").classList.toggle("show", st.dryRun);
       document.getElementById("sideSmtp").textContent = st.smtpConfigured ? "SMTP ready" : "SMTP unset";
       document.getElementById("sideWindow").textContent = st.withinWindow ? "Window open" : "Window closed";
+      const sch = st.scheduler || {};
+      document.getElementById("sideSched").textContent = sch.enabled ? `Auto: ${sch.intervalMinutes}m` : "Auto: Off";
+      document.getElementById("sideNext").textContent = sch.enabled && sch.nextRunAt
+        ? `Next: ${new Date(sch.nextRunAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
+        : "";
       document.getElementById("sideBudgetText").textContent = `${st.quota.used} / ${st.quota.budget}`;
       const pct = Math.min(100, Math.round((st.quota.used / Math.max(1, st.quota.budget)) * 100));
       const bar = document.getElementById("sideBudgetBar");
@@ -1266,6 +1282,7 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
             <td>
               ${stTag}
               ${c.replyStatus === "REPLIED" ? ` <span class="tag replied"><span class="dot indigo"></span>Replied</span>` : ""}
+              ${c.scheduledAt && !isSent ? `<div class="cell-sub">Due: ${esc(new Date(c.scheduledAt).toLocaleString())}</div>` : ""}
             </td>
             <td>
               <div class="row-actions">
@@ -1313,12 +1330,13 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
             jobUrl: document.getElementById("addUrl").value.trim(),
             templateProfile: document.getElementById("addProfile").value,
             resumeType: document.getElementById("addResumeType").value,
+            scheduledAt: document.getElementById("addScheduledAt").value,
             send: document.getElementById("addSend").value,
             notes: document.getElementById("addNotes").value.trim()
           })
         });
         showToast("Contact added to pipeline.");
-        ["addCompany", "addRole", "addName", "addEmail", "addUrl", "addNotes"].forEach(id => document.getElementById(id).value = "");
+        ["addCompany", "addRole", "addName", "addEmail", "addUrl", "addNotes", "addScheduledAt"].forEach(id => document.getElementById(id).value = "");
         await loadBootstrap();
         switchView("pipeline");
       } catch (err) { showToast(err.message, "err"); }

@@ -30,6 +30,128 @@ const { sendSmtpEmail } = require("./lib/smtp");
 const PORT = Number(process.env.PORT || 3000);
 const PUBLIC_DIR = path.join(__dirname, "public");
 
+// Built-in background scheduler state (zero dependency on Apps Script / Google Sheets)
+const SCHEDULER_STATE = {
+  running: false,
+  lastRunAt: null,
+  nextRunAt: null,
+  lastResult: ""
+};
+
+function getSchedulerIntervalMs(db) {
+  const allowed = [1, 5, 10, 15, 30];
+  const val = Math.floor(getSettingNum(db, "Scheduler Interval Minutes", 15));
+  const mins = allowed.includes(val) ? val : 15;
+  return mins * 60 * 1000;
+}
+
+function isContactDueNow(contact, nowMs) {
+  if (!contact.scheduledAt) return true;
+  const ts = new Date(contact.scheduledAt).getTime();
+  if (!Number.isFinite(ts)) return true;
+  return nowMs >= ts;
+}
+
+async function runSchedulerTick(reason = "AUTO") {
+  if (SCHEDULER_STATE.running) {
+    return { ok: false, error: "Scheduler tick is already running." };
+  }
+  SCHEDULER_STATE.running = true;
+  const nowMs = Date.now();
+  SCHEDULER_STATE.lastRunAt = new Date(nowMs).toISOString();
+
+  try {
+    const db = loadDb();
+    const enabled = getSettingBool(db, "Scheduler Enabled", false);
+    const intervalMs = getSchedulerIntervalMs(db);
+    SCHEDULER_STATE.nextRunAt = new Date(nowMs + intervalMs).toISOString();
+
+    if (reason === "AUTO" && !enabled) {
+      SCHEDULER_STATE.lastResult = "Paused (Scheduler Enabled = NO)";
+      return { ok: true, skipped: true, message: SCHEDULER_STATE.lastResult };
+    }
+
+    if (!isWithinSendWindow(db)) {
+      const start = getSettingNum(db, "Send Window Start Hour", 10);
+      const end = getSettingNum(db, "Send Window End Hour", 17);
+      SCHEDULER_STATE.lastResult = `Outside send window (${start}:00–${end}:00)`;
+      addLog(db, { action: "SCHEDULER_TICK", result: "SKIPPED", details: SCHEDULER_STATE.lastResult });
+      saveDb(db);
+      return { ok: true, skipped: true, message: SCHEDULER_STATE.lastResult };
+    }
+
+    const quota = getDailyQuota(db);
+    if (quota.blocked || quota.used >= quota.budget) {
+      SCHEDULER_STATE.lastResult = quota.blocked ? "Quota circuit breaker active" : `Daily budget reached (${quota.used}/${quota.budget})`;
+      addLog(db, { action: "SCHEDULER_TICK", result: "SKIPPED", details: SCHEDULER_STATE.lastResult });
+      saveDb(db);
+      return { ok: true, skipped: true, message: SCHEDULER_STATE.lastResult };
+    }
+
+    let fuSent = 0, initSent = 0;
+
+    // 1. Due Follow-ups
+    const fuCap = Math.min(2, Math.max(1, Math.floor(getSettingNum(db, "Max Follow-ups Per Run", 2))));
+    const fu1Days = getSettingNum(db, "Follow-up 1 Days", 7);
+    const fu2Days = getSettingNum(db, "Follow-up 2 Days", 3);
+    const allowFu1 = getSettingBool(db, "Send Follow-up 1", true);
+    const allowFu2 = getSettingBool(db, "Send Follow-up 2", true);
+    let fuAttempted = 0;
+
+    for (const c of db.contacts) {
+      if (fuAttempted >= fuCap) break;
+      if (c.emailStatus !== "SENT" || c.replyStatus === "REPLIED") continue;
+      let stage = "";
+      if (allowFu1 && c.followUp1 === "Yes" && !c.followUp1SentAt && c.sentAt) {
+        if ((nowMs - new Date(c.sentAt).getTime()) / 86400000 >= fu1Days) stage = "FOLLOW_UP_1";
+      } else if (allowFu2 && c.followUp2 === "Yes" && c.followUp1SentAt && !c.followUp2SentAt) {
+        if ((nowMs - new Date(c.followUp1SentAt).getTime()) / 86400000 >= fu2Days) stage = "FOLLOW_UP_2";
+      }
+      if (!stage) continue;
+      fuAttempted++;
+      const r = await processSendOne(db, c, stage);
+      if (r.ok) fuSent++;
+    }
+
+    // 2. Queued & due Initial Emails (honors optional per-contact scheduledAt)
+    const initCap = Math.min(3, Math.max(1, Math.floor(getSettingNum(db, "Max Initial Emails Per Run", 3))));
+    const retryEnabled = getSettingBool(db, "Retry Failed Emails", true);
+    let initAttempted = 0;
+
+    for (const c of db.contacts) {
+      if (initAttempted >= initCap) break;
+      if (c.send !== "Yes" || c.emailStatus === "SENT") continue;
+      if (!isContactDueNow(c, nowMs)) continue;
+      if (c.emailStatus === "FAILED" && (!retryEnabled || !isRetryAllowed(db, `INITIAL:${c.id}`))) continue;
+      initAttempted++;
+      const r = await processSendOne(db, c, "INITIAL");
+      if (r.ok) initSent++;
+    }
+
+    SCHEDULER_STATE.lastResult = `Tick OK — Initial: ${initSent}/${initAttempted}, Follow-ups: ${fuSent}/${fuAttempted}`;
+    addLog(db, { action: "SCHEDULER_TICK", result: "OK", details: SCHEDULER_STATE.lastResult });
+    saveDb(db);
+    return { ok: true, initialSent: initSent, followUpsSent: fuSent, message: SCHEDULER_STATE.lastResult };
+  } catch (err) {
+    SCHEDULER_STATE.lastResult = "Error: " + String(err && err.message || err);
+    return { ok: false, error: SCHEDULER_STATE.lastResult };
+  } finally {
+    SCHEDULER_STATE.running = false;
+  }
+}
+
+// Poll every 30s so setting changes take effect immediately without restarting
+setInterval(() => {
+  const db = loadDb();
+  if (!getSettingBool(db, "Scheduler Enabled", false)) {
+    SCHEDULER_STATE.nextRunAt = null;
+    return;
+  }
+  if (!SCHEDULER_STATE.nextRunAt || Date.now() >= new Date(SCHEDULER_STATE.nextRunAt).getTime()) {
+    runSchedulerTick("AUTO");
+  }
+}, 30 * 1000).unref();
+
 function sendJson(res, status, data) {
   const body = JSON.stringify(data);
   res.writeHead(status, {
@@ -97,6 +219,14 @@ function buildBootstrap(db) {
       dryRun,
       withinWindow,
       smtpConfigured,
+      scheduler: {
+        enabled: getSettingBool(db, "Scheduler Enabled", false),
+        intervalMinutes: Math.max(1, Math.floor(getSettingNum(db, "Scheduler Interval Minutes", 15))),
+        running: SCHEDULER_STATE.running,
+        lastRunAt: SCHEDULER_STATE.lastRunAt,
+        nextRunAt: SCHEDULER_STATE.nextRunAt,
+        lastResult: SCHEDULER_STATE.lastResult
+      },
       quota,
       maxInitial,
       maxFollowUps,
@@ -343,6 +473,7 @@ const server = http.createServer(async (req, res) => {
         notes: String(body.notes || "").trim(),
         templateProfile: String(body.templateProfile || "AUTO").trim() || "AUTO",
         resumeType: normalizeResumeType(body.resumeType),
+        scheduledAt: String(body.scheduledAt || "").trim(),
         customResume: null,
         createdAt: new Date().toISOString()
       };
@@ -457,6 +588,7 @@ const server = http.createServer(async (req, res) => {
         if (body.notes !== undefined) c.notes = String(body.notes).trim();
         if (body.templateProfile !== undefined) c.templateProfile = String(body.templateProfile).trim() || "AUTO";
         if (body.resumeType !== undefined) c.resumeType = normalizeResumeType(body.resumeType);
+        if (body.scheduledAt !== undefined) c.scheduledAt = String(body.scheduledAt).trim();
         if (body.replyStatus !== undefined) c.replyStatus = String(body.replyStatus).trim();
         saveDb(db);
         return sendJson(res, 200, { ok: true, contact: c });
@@ -651,8 +783,19 @@ const server = http.createServer(async (req, res) => {
       }
 
       addLog(db, { action: "SAVE_SETTINGS", result: "OK", details: `Updated ${updated} setting(s).` });
+      if (getSettingBool(db, "Scheduler Enabled", false)) {
+        SCHEDULER_STATE.nextRunAt = new Date(Date.now() + getSchedulerIntervalMs(db)).toISOString();
+      } else {
+        SCHEDULER_STATE.nextRunAt = null;
+      }
       saveDb(db);
       return sendJson(res, 200, { ok: true, updated });
+    }
+
+    // Manual trigger for a scheduler tick (tests exact scheduled flow)
+    if (method === "POST" && pathname === "/api/scheduler/run") {
+      const result = await runSchedulerTick("MANUAL");
+      return sendJson(res, result.ok ? 200 : 400, result);
     }
 
     // Update template
