@@ -1,0 +1,13 @@
+{
+  "name": "universal-job-automation-web",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Standalone local website for Universal Job Automation — manage contacts, bulk paste from Google Sheets, upload resume PDFs, configure RC Settings, preview, and send referral emails via Gmail SMTP.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

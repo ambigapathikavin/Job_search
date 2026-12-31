@@ -1,0 +1,703 @@
+const http = require("http");
+const fs = require("fs");
+const path = require("path");
+const {
+  UPLOADS_DIR,
+  CONTACT_TYPES,
+  RESUME_TYPES,
+  loadDb,
+  saveDb,
+  getSetting,
+  getSettingBool,
+  getSettingNum,
+  normalizeEmail,
+  normalizeContactType,
+  normalizeResumeType,
+  contactKey,
+  validateContact,
+  addLog,
+  getDailyQuota,
+  isWithinSendWindow,
+  resolveResume,
+  renderEmail,
+  getSafeSettings,
+  getProfileNames,
+  saveUploadedPdf,
+  todayKey
+} = require("./lib/store");
+const { sendSmtpEmail } = require("./lib/smtp");
+
+const PORT = Number(process.env.PORT || 3000);
+const PUBLIC_DIR = path.join(__dirname, "public");
+
+function sendJson(res, status, data) {
+  const body = JSON.stringify(data);
+  res.writeHead(status, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store"
+  });
+  res.end(body);
+}
+
+function readJsonBody(req, maxBytes = 16 * 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let total = 0;
+    req.on("data", (chunk) => {
+      total += chunk.length;
+      if (total > maxBytes) {
+        req.destroy();
+        return reject(new Error("Request body too large."));
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => {
+      try {
+        const raw = Buffer.concat(chunks).toString("utf8");
+        resolve(raw ? JSON.parse(raw) : {});
+      } catch {
+        reject(new Error("Invalid JSON request body."));
+      }
+    });
+    req.on("error", reject);
+  });
+}
+
+function buildBootstrap(db) {
+  const quota = getDailyQuota(db);
+  const dryRun = getSettingBool(db, "Dry Run", true);
+  const withinWindow = isWithinSendWindow(db);
+  const maxInitial = Math.min(3, Math.max(1, Math.floor(getSettingNum(db, "Max Initial Emails Per Run", 3))));
+  const maxFollowUps = Math.min(2, Math.max(1, Math.floor(getSettingNum(db, "Max Follow-ups Per Run", 2))));
+  const fu1Days = getSettingNum(db, "Follow-up 1 Days", 7);
+  const fu2Days = getSettingNum(db, "Follow-up 2 Days", 3);
+  const smtpConfigured = Boolean(getSetting(db, "SMTP User", "") && getSetting(db, "SMTP App Password", ""));
+
+  const now = Date.now();
+  let sent = 0, notSent = 0, failed = 0, replied = 0, queued = 0, followUpsDue = 0;
+  for (const c of db.contacts) {
+    if (c.emailStatus === "SENT") sent++;
+    else if (c.emailStatus === "FAILED") failed++;
+    else notSent++;
+    if (c.replyStatus === "REPLIED") replied++;
+    if (c.send === "Yes" && c.emailStatus !== "SENT") queued++;
+    if (c.emailStatus === "SENT" && c.replyStatus !== "REPLIED") {
+      if (c.followUp1 === "Yes" && !c.followUp1SentAt && c.sentAt) {
+        const days = (now - new Date(c.sentAt).getTime()) / 86400000;
+        if (days >= fu1Days) followUpsDue++;
+      } else if (c.followUp2 === "Yes" && c.followUp1SentAt && !c.followUp2SentAt) {
+        const days = (now - new Date(c.followUp1SentAt).getTime()) / 86400000;
+        if (days >= fu2Days) followUpsDue++;
+      }
+    }
+  }
+
+  return {
+    status: {
+      dryRun,
+      withinWindow,
+      smtpConfigured,
+      quota,
+      maxInitial,
+      maxFollowUps,
+      counts: {
+        total: db.contacts.length,
+        queued,
+        sent,
+        notSent,
+        failed,
+        replied,
+        followUpsDue
+      }
+    },
+    profiles: getProfileNames(db),
+    contactTypes: CONTACT_TYPES,
+    resumeTypes: RESUME_TYPES,
+    contacts: db.contacts,
+    settings: getSafeSettings(db),
+    resumes: db.resumes,
+    templates: db.templates,
+    logs: db.logs.slice(0, 100)
+  };
+}
+
+function isRetryAllowed(db, key) {
+  const last = db.retryTimestamps[key];
+  if (!last) return true;
+  const delayHours = Math.max(0, getSettingNum(db, "Retry Delay Hours", 4));
+  return Date.now() - Number(last) >= delayHours * 3600000;
+}
+
+async function processSendOne(db, contact, stage = "INITIAL") {
+  const isInitial = stage === "INITIAL";
+  if (isInitial && contact.emailStatus === "SENT") {
+    return { ok: false, error: "This contact is already marked SENT." };
+  }
+  if (!isInitial && contact.replyStatus === "REPLIED") {
+    return { ok: false, error: "Contact has already replied; follow-up skipped." };
+  }
+  if (!isWithinSendWindow(db)) {
+    const start = getSettingNum(db, "Send Window Start Hour", 10);
+    const end = getSettingNum(db, "Send Window End Hour", 17);
+    return { ok: false, error: `Outside sending window (${start}:00 - ${end}:00).` };
+  }
+  if (isInitial && !getSettingBool(db, "Send Initial Emails", true)) {
+    return { ok: false, error: "Send Initial Emails is disabled in RC Settings." };
+  }
+
+  const validation = validateContact(db, contact);
+  if (!validation.ok) {
+    addLog(db, {
+      action: stage,
+      contactId: contact.id,
+      company: contact.company,
+      role: contact.role,
+      email: contact.email,
+      result: "SKIPPED",
+      error: validation.errors.join("; ")
+    });
+    return { ok: false, error: validation.errors.join("; ") };
+  }
+
+  if (isInitial) {
+    const key = contactKey(contact);
+    const dup = db.contacts.find((other) => other.id !== contact.id && contactKey(other) === key);
+    if (dup) {
+      return { ok: false, error: `Duplicate Job + Email exists (contact #${dup.id}).` };
+    }
+  }
+
+  const dryRun = getSettingBool(db, "Dry Run", true);
+  const rendered = renderEmail(db, contact, stage);
+  let resume = null;
+  if (isInitial) {
+    resume = resolveResume(db, contact);
+  }
+
+  if (dryRun) {
+    addLog(db, {
+      action: stage,
+      contactId: contact.id,
+      company: contact.company,
+      role: contact.role,
+      email: validation.email,
+      result: "DRY_RUN",
+      details: `Dry Run validated | Profile: ${rendered.templateProfile}` +
+        (resume ? ` | Resume: ${resume.fileName} (${resume.source})` : "")
+    });
+    saveDb(db);
+    return {
+      ok: true,
+      mode: "DRY_RUN",
+      message: `Dry Run passed for ${validation.email}` +
+        (resume ? ` with ${resume.fileName} (${resume.source})` : "") +
+        `. Nothing was sent.`
+    };
+  }
+
+  const quota = getDailyQuota(db);
+  if (quota.blocked) {
+    return { ok: false, error: "Daily quota circuit breaker is ACTIVE: " + (quota.blockedReason || "blocked today") };
+  }
+  if (quota.used >= quota.budget) {
+    return { ok: false, error: `Daily send budget reached (${quota.used} / ${quota.budget}).` };
+  }
+
+  const smtpUser = getSetting(db, "SMTP User", "") || getSetting(db, "My Email", "");
+  const smtpPass = getSetting(db, "SMTP App Password", "");
+  const smtpHost = getSetting(db, "SMTP Host", "smtp.gmail.com");
+  const smtpPort = Number(getSettingNum(db, "SMTP Port", 465));
+  const fromName = getSetting(db, "My Name", "");
+  const fromEmail = getSetting(db, "My Email", "") || smtpUser;
+
+  const attachment = resume
+    ? { fileName: resume.fileName, mimeType: "application/pdf", buffer: fs.readFileSync(resume.fullPath) }
+    : null;
+
+  try {
+    const result = await sendSmtpEmail({
+      host: smtpHost,
+      port: smtpPort,
+      user: smtpUser,
+      pass: smtpPass,
+      fromName,
+      fromEmail,
+      toEmail: validation.email,
+      subject: rendered.subject,
+      plainBody: rendered.plainBody,
+      htmlBody: rendered.htmlBody,
+      attachment,
+      inReplyTo: !isInitial ? contact.messageId : undefined,
+      references: !isInitial ? contact.messageId : undefined
+    });
+
+    db.quota.count = quota.used + 1;
+    const nowIso = new Date().toISOString();
+    if (isInitial) {
+      contact.send = "Yes";
+      contact.emailStatus = "SENT";
+      contact.sentAt = nowIso;
+      contact.messageId = result.messageId;
+      contact.initialSubject = rendered.subject;
+      contact.replyStatus = contact.replyStatus || "No Reply";
+      contact.followUp1 = "Yes";
+      contact.followUp2 = "Yes";
+    } else if (stage === "FOLLOW_UP_1") {
+      contact.followUp1SentAt = nowIso;
+    } else if (stage === "FOLLOW_UP_2") {
+      contact.followUp2SentAt = nowIso;
+    }
+    delete db.retryTimestamps[`${stage}:${contact.id}`];
+
+    addLog(db, {
+      action: stage,
+      contactId: contact.id,
+      company: contact.company,
+      role: contact.role,
+      email: validation.email,
+      result: "SENT",
+      details: `Message-ID: ${result.messageId} | Profile: ${rendered.templateProfile}` +
+        (resume ? ` | Resume: ${resume.fileName}` : "")
+    });
+    saveDb(db);
+    return {
+      ok: true,
+      mode: "SENT",
+      message: `Sent ${stage} to ${validation.email}` + (resume ? ` with ${resume.fileName}` : "") + "."
+    };
+  } catch (err) {
+    const msg = String(err && err.message || err);
+    if (/quota|rate limit|daily limit|too many|limit exceeded/i.test(msg)) {
+      db.quota.blockedDate = todayKey();
+      db.quota.blockedReason = msg.slice(0, 300);
+    }
+    if (isInitial) contact.emailStatus = "FAILED";
+    db.retryTimestamps[`${stage}:${contact.id}`] = Date.now();
+    addLog(db, {
+      action: stage,
+      contactId: contact.id,
+      company: contact.company,
+      role: contact.role,
+      email: validation.email,
+      result: "FAILED",
+      error: msg
+    });
+    saveDb(db);
+    return { ok: false, error: msg };
+  }
+}
+
+const server = http.createServer(async (req, res) => {
+  const urlObj = new URL(req.url, `http://127.0.0.1:${PORT}`);
+  const pathname = urlObj.pathname;
+  const method = req.method;
+
+  try {
+    // Static frontend
+    if (method === "GET" && (pathname === "/" || pathname === "/index.html")) {
+      const html = fs.readFileSync(path.join(PUBLIC_DIR, "index.html"), "utf8");
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+      return res.end(html);
+    }
+
+    // Serve uploaded PDF safely
+    if (method === "GET" && pathname.startsWith("/uploads/")) {
+      const safeName = path.basename(decodeURIComponent(pathname.slice("/uploads/".length)));
+      const fullPath = path.join(UPLOADS_DIR, safeName);
+      if (!fs.existsSync(fullPath)) return sendJson(res, 404, { ok: false, error: "File not found." });
+      res.writeHead(200, {
+        "Content-Type": "application/pdf",
+        "Content-Disposition": `inline; filename="${safeName}"`
+      });
+      return fs.createReadStream(fullPath).pipe(res);
+    }
+
+    // Bootstrap
+    if (method === "GET" && pathname === "/api/bootstrap") {
+      const db = loadDb();
+      return sendJson(res, 200, buildBootstrap(db));
+    }
+
+    // Add single contact
+    if (method === "POST" && pathname === "/api/contacts") {
+      const body = await readJsonBody(req);
+      const db = loadDb();
+      const contact = {
+        id: db.nextContactId++,
+        jobUrl: String(body.jobUrl || "").trim(),
+        company: String(body.company || "").trim(),
+        role: String(body.role || "").trim(),
+        contactName: String(body.contactName || "").trim(),
+        contactType: normalizeContactType(body.contactType),
+        email: normalizeEmail(body.email),
+        send: String(body.send || "No").toUpperCase() === "YES" ? "Yes" : "No",
+        emailStatus: "NOT SENT",
+        sentAt: "",
+        messageId: "",
+        initialSubject: "",
+        replyStatus: "",
+        followUp1: "",
+        followUp1SentAt: "",
+        followUp2: "",
+        followUp2SentAt: "",
+        notes: String(body.notes || "").trim(),
+        templateProfile: String(body.templateProfile || "AUTO").trim() || "AUTO",
+        resumeType: normalizeResumeType(body.resumeType),
+        customResume: null,
+        createdAt: new Date().toISOString()
+      };
+
+      const v = validateContact(db, contact);
+      if (!v.ok) return sendJson(res, 400, { ok: false, error: v.errors.join("; ") });
+
+      const key = contactKey(contact);
+      if (db.contacts.some((c) => contactKey(c) === key)) {
+        return sendJson(res, 409, { ok: false, error: "Duplicate Job + Email already exists." });
+      }
+
+      db.contacts.unshift(contact);
+      addLog(db, {
+        action: "ADD_CONTACT",
+        contactId: contact.id,
+        company: contact.company,
+        role: contact.role,
+        email: contact.email,
+        result: "OK",
+        details: "Added via website form."
+      });
+      saveDb(db);
+      return sendJson(res, 201, { ok: true, contact });
+    }
+
+    // Bulk import contacts
+    if (method === "POST" && pathname === "/api/contacts/bulk") {
+      const body = await readJsonBody(req);
+      const rows = Array.isArray(body.rows) ? body.rows : [];
+      const skipDuplicates = body.skipDuplicates !== false;
+      if (!rows.length) return sendJson(res, 400, { ok: false, error: "No rows provided." });
+
+      const db = loadDb();
+      const seen = new Set(db.contacts.map((c) => contactKey(c)));
+      let added = 0, skipped = 0;
+      const details = [];
+
+      for (let i = 0; i < rows.length; i++) {
+        const r = rows[i] || {};
+        const contact = {
+          id: db.nextContactId,
+          jobUrl: String(r.jobUrl || "").trim(),
+          company: String(r.company || "").trim(),
+          role: String(r.role || "").trim(),
+          contactName: String(r.contactName || "").trim(),
+          contactType: normalizeContactType(r.contactType),
+          email: normalizeEmail(r.email),
+          send: String(r.send || "No").toUpperCase() === "YES" ? "Yes" : "No",
+          emailStatus: "NOT SENT",
+          sentAt: "",
+          messageId: "",
+          initialSubject: "",
+          replyStatus: "",
+          followUp1: "",
+          followUp1SentAt: "",
+          followUp2: "",
+          followUp2SentAt: "",
+          notes: String(r.notes || "").trim(),
+          templateProfile: String(r.templateProfile || "AUTO").trim() || "AUTO",
+          resumeType: normalizeResumeType(r.resumeType),
+          customResume: null,
+          createdAt: new Date().toISOString()
+        };
+
+        const v = validateContact(db, contact);
+        if (!v.ok) {
+          skipped++;
+          details.push({ index: i + 1, email: contact.email, status: "INVALID", reason: v.errors.join("; ") });
+          continue;
+        }
+        const key = contactKey(contact);
+        if (skipDuplicates && seen.has(key)) {
+          skipped++;
+          details.push({ index: i + 1, email: contact.email, status: "DUPLICATE", reason: "Duplicate Job + Email" });
+          continue;
+        }
+        seen.add(key);
+        db.nextContactId++;
+        db.contacts.push(contact);
+        added++;
+        details.push({ index: i + 1, email: contact.email, status: "ADDED", reason: "OK" });
+      }
+
+      addLog(db, {
+        action: "BULK_IMPORT",
+        result: "OK",
+        details: `Added: ${added} | Skipped: ${skipped}`
+      });
+      saveDb(db);
+      return sendJson(res, 200, { ok: true, added, skipped, details });
+    }
+
+    // Update or delete a single contact
+    const contactMatch = pathname.match(/^\/api\/contacts\/(\d+)$/);
+    if (contactMatch) {
+      const id = Number(contactMatch[1]);
+      const db = loadDb();
+      const idx = db.contacts.findIndex((c) => c.id === id);
+      if (idx === -1) return sendJson(res, 404, { ok: false, error: "Contact not found." });
+
+      if (method === "PATCH") {
+        const body = await readJsonBody(req);
+        const c = db.contacts[idx];
+        if (body.company !== undefined) c.company = String(body.company).trim();
+        if (body.role !== undefined) c.role = String(body.role).trim();
+        if (body.jobUrl !== undefined) c.jobUrl = String(body.jobUrl).trim();
+        if (body.contactName !== undefined) c.contactName = String(body.contactName).trim();
+        if (body.contactType !== undefined) c.contactType = normalizeContactType(body.contactType);
+        if (body.email !== undefined) c.email = normalizeEmail(body.email);
+        if (body.send !== undefined) c.send = String(body.send).toUpperCase() === "YES" ? "Yes" : "No";
+        if (body.notes !== undefined) c.notes = String(body.notes).trim();
+        if (body.templateProfile !== undefined) c.templateProfile = String(body.templateProfile).trim() || "AUTO";
+        if (body.resumeType !== undefined) c.resumeType = normalizeResumeType(body.resumeType);
+        if (body.replyStatus !== undefined) c.replyStatus = String(body.replyStatus).trim();
+        saveDb(db);
+        return sendJson(res, 200, { ok: true, contact: c });
+      }
+
+      if (method === "DELETE") {
+        const [removed] = db.contacts.splice(idx, 1);
+        addLog(db, {
+          action: "DELETE_CONTACT",
+          contactId: id,
+          company: removed.company,
+          role: removed.role,
+          email: removed.email,
+          result: "OK"
+        });
+        saveDb(db);
+        return sendJson(res, 200, { ok: true });
+      }
+    }
+
+    // Preview email for a contact
+    const previewMatch = pathname.match(/^\/api\/contacts\/(\d+)\/preview$/);
+    if (method === "GET" && previewMatch) {
+      const id = Number(previewMatch[1]);
+      const stage = urlObj.searchParams.get("stage") || "INITIAL";
+      const db = loadDb();
+      const c = db.contacts.find((x) => x.id === id);
+      if (!c) return sendJson(res, 404, { ok: false, error: "Contact not found." });
+
+      const validation = validateContact(db, c);
+      const warnings = validation.errors.slice();
+      let resume = { source: "", fileName: "", storedName: "", error: "" };
+      if (stage === "INITIAL") {
+        try {
+          const r = resolveResume(db, c);
+          resume = { source: r.source, fileName: r.fileName, storedName: r.storedName, error: "" };
+        } catch (err) {
+          resume.error = err.message;
+          warnings.push(err.message);
+        }
+      }
+      if (getSettingBool(db, "Dry Run", true)) warnings.push("Dry Run is ON (no real email will be sent).");
+      if (!isWithinSendWindow(db)) warnings.push("Outside configured sending window.");
+      if (getDailyQuota(db).blocked) warnings.push("Daily quota circuit breaker is ACTIVE.");
+
+      const rendered = renderEmail(db, c, stage);
+      return sendJson(res, 200, {
+        ok: true,
+        contactId: c.id,
+        stage,
+        to: normalizeEmail(c.email),
+        company: c.company,
+        role: c.role,
+        resumeType: c.resumeType || "BLANK (LEGACY)",
+        resume,
+        templateId: rendered.templateId,
+        templateProfile: rendered.templateProfile,
+        subject: rendered.subject,
+        plainBody: rendered.plainBody,
+        warnings
+      });
+    }
+
+    // Send single email
+    const sendMatch = pathname.match(/^\/api\/contacts\/(\d+)\/send$/);
+    if (method === "POST" && sendMatch) {
+      const id = Number(sendMatch[1]);
+      const body = await readJsonBody(req);
+      const stage = String(body.stage || "INITIAL").toUpperCase();
+      const db = loadDb();
+      const c = db.contacts.find((x) => x.id === id);
+      if (!c) return sendJson(res, 404, { ok: false, error: "Contact not found." });
+      const result = await processSendOne(db, c, stage);
+      return sendJson(res, result.ok ? 200 : 400, result);
+    }
+
+    // Batch send initial queued emails (respects cap)
+    if (method === "POST" && pathname === "/api/send/batch") {
+      const db = loadDb();
+      const cap = Math.min(3, Math.max(1, Math.floor(getSettingNum(db, "Max Initial Emails Per Run", 3))));
+      const retryEnabled = getSettingBool(db, "Retry Failed Emails", true);
+      let attempted = 0, succeeded = 0;
+      const results = [];
+
+      for (const c of db.contacts) {
+        if (attempted >= cap) break;
+        if (c.send !== "Yes" || c.emailStatus === "SENT") continue;
+        if (c.emailStatus === "FAILED" && (!retryEnabled || !isRetryAllowed(db, `INITIAL:${c.id}`))) continue;
+        attempted++;
+        const r = await processSendOne(db, c, "INITIAL");
+        if (r.ok) succeeded++;
+        results.push({ id: c.id, email: c.email, ...r });
+      }
+
+      return sendJson(res, 200, {
+        ok: true,
+        attempted,
+        succeeded,
+        message: attempted ? `Batch finished: ${succeeded}/${attempted} succeeded (cap: ${cap}).` : "No eligible queued contacts found.",
+        results
+      });
+    }
+
+    // Batch send due follow-ups
+    if (method === "POST" && pathname === "/api/followups/run") {
+      const db = loadDb();
+      const cap = Math.min(2, Math.max(1, Math.floor(getSettingNum(db, "Max Follow-ups Per Run", 2))));
+      const fu1Days = getSettingNum(db, "Follow-up 1 Days", 7);
+      const fu2Days = getSettingNum(db, "Follow-up 2 Days", 3);
+      const allowFu1 = getSettingBool(db, "Send Follow-up 1", true);
+      const allowFu2 = getSettingBool(db, "Send Follow-up 2", true);
+      const now = Date.now();
+      let attempted = 0, succeeded = 0;
+
+      for (const c of db.contacts) {
+        if (attempted >= cap) break;
+        if (c.emailStatus !== "SENT" || c.replyStatus === "REPLIED") continue;
+
+        let stage = "";
+        if (allowFu1 && c.followUp1 === "Yes" && !c.followUp1SentAt && c.sentAt) {
+          if ((now - new Date(c.sentAt).getTime()) / 86400000 >= fu1Days) stage = "FOLLOW_UP_1";
+        } else if (allowFu2 && c.followUp2 === "Yes" && c.followUp1SentAt && !c.followUp2SentAt) {
+          if ((now - new Date(c.followUp1SentAt).getTime()) / 86400000 >= fu2Days) stage = "FOLLOW_UP_2";
+        }
+        if (!stage) continue;
+
+        attempted++;
+        const r = await processSendOne(db, c, stage);
+        if (r.ok) succeeded++;
+      }
+
+      return sendJson(res, 200, {
+        ok: true,
+        attempted,
+        succeeded,
+        message: attempted ? `Follow-ups finished: ${succeeded}/${attempted} succeeded (cap: ${cap}).` : "No follow-ups due right now."
+      });
+    }
+
+    // Upload PDF resume (DEFAULT / DATA_ANALYST / DATA_SCIENTIST / CONTACT)
+    if (method === "POST" && pathname === "/api/resumes/upload") {
+      const body = await readJsonBody(req, 16 * 1024 * 1024);
+      const target = String(body.target || "").trim().toUpperCase();
+      const db = loadDb();
+      const meta = saveUploadedPdf(body.fileName, body.base64Data);
+
+      if (target === "DEFAULT" || target === "DATA_ANALYST" || target === "DATA_SCIENTIST") {
+        db.resumes[target] = meta;
+      } else if (target === "CONTACT") {
+        const contactId = Number(body.contactId);
+        const c = db.contacts.find((x) => x.id === contactId);
+        if (!c) return sendJson(res, 404, { ok: false, error: "Contact not found." });
+        c.customResume = meta;
+        c.resumeType = "CUSTOM";
+      } else {
+        return sendJson(res, 400, { ok: false, error: "Unknown upload target." });
+      }
+
+      addLog(db, {
+        action: "UPLOAD_RESUME",
+        contactId: body.contactId || "",
+        result: "OK",
+        details: `Target: ${target} | File: ${meta.originalName} (${Math.round(meta.size / 1024)} KB)`
+      });
+      saveDb(db);
+      return sendJson(res, 200, { ok: true, target, resume: meta });
+    }
+
+    // Save RC Settings
+    if (method === "POST" && pathname === "/api/settings") {
+      const body = await readJsonBody(req);
+      const entries = Array.isArray(body.entries) ? body.entries : [];
+      const db = loadDb();
+      let updated = 0;
+
+      for (const item of entries) {
+        const key = String(item && item.key || "").trim();
+        if (!key) continue;
+        const val = String(item.value == null ? "" : item.value).trim();
+        const existing = db.settings.find((s) => s.key === key);
+        if (existing) {
+          // Do not overwrite secret with masked placeholder
+          if (existing.secret && (val === "••••••••" || val === "")) {
+            if (item.clearSecret) existing.value = "";
+            continue;
+          }
+          existing.value = val;
+        } else {
+          db.settings.push({ key, value: val, description: "Custom setting" });
+        }
+        updated++;
+      }
+
+      addLog(db, { action: "SAVE_SETTINGS", result: "OK", details: `Updated ${updated} setting(s).` });
+      saveDb(db);
+      return sendJson(res, 200, { ok: true, updated });
+    }
+
+    // Update template
+    if (method === "PUT" && pathname.startsWith("/api/templates/")) {
+      const tplId = decodeURIComponent(pathname.slice("/api/templates/".length));
+      const body = await readJsonBody(req);
+      const db = loadDb();
+      const tpl = db.templates.find((t) => t.id === tplId);
+      if (!tpl) return sendJson(res, 404, { ok: false, error: "Template not found." });
+      if (body.subject !== undefined) tpl.subject = String(body.subject);
+      if (body.initialBody !== undefined) tpl.initialBody = String(body.initialBody);
+      if (body.followUp1Body !== undefined) tpl.followUp1Body = String(body.followUp1Body);
+      if (body.followUp2Body !== undefined) tpl.followUp2Body = String(body.followUp2Body);
+      if (body.active !== undefined) tpl.active = String(body.active).toUpperCase() === "NO" ? "NO" : "YES";
+      addLog(db, { action: "SAVE_TEMPLATE", result: "OK", details: `Updated ${tplId}` });
+      saveDb(db);
+      return sendJson(res, 200, { ok: true, template: tpl });
+    }
+
+    // Reset retries / quota breaker
+    if (method === "POST" && pathname === "/api/actions/reset-retries") {
+      const db = loadDb();
+      const count = Object.keys(db.retryTimestamps).length;
+      db.retryTimestamps = {};
+      addLog(db, { action: "RESET_RETRIES", result: "OK", details: `Cleared ${count} retry timer(s).` });
+      saveDb(db);
+      return sendJson(res, 200, { ok: true, message: `Cleared ${count} retry timer(s).` });
+    }
+
+    if (method === "POST" && pathname === "/api/actions/reset-quota") {
+      const db = loadDb();
+      db.quota.blockedDate = "";
+      db.quota.blockedReason = "";
+      db.quota.count = 0;
+      addLog(db, { action: "RESET_QUOTA", result: "OK", details: "Internal daily counter & circuit breaker reset." });
+      saveDb(db);
+      return sendJson(res, 200, { ok: true, message: "Internal quota counter & circuit breaker reset." });
+    }
+
+    return sendJson(res, 404, { ok: false, error: "Not found: " + method + " " + pathname });
+  } catch (err) {
+    return sendJson(res, 500, { ok: false, error: String(err && err.message || err) });
+  }
+});
+
+server.listen(PORT, "127.0.0.1", () => {
+  console.log(`Universal Job Automation website running at http://localhost:${PORT}`);
+});

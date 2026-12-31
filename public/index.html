@@ -1,0 +1,1689 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Job Outreach — Referral Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #fafafa;
+      --surface: #ffffff;
+      --surface-muted: #f4f4f5;
+      --surface-hover: #f4f4f5;
+      --border: #e4e4e7;
+      --border-strong: #d4d4d8;
+      --ink: #09090b;
+      --ink-secondary: #52525b;
+      --ink-muted: #71717a;
+      --accent: #18181b;
+      --accent-hover: #27272a;
+      --indigo: #4f46e5;
+      --indigo-soft: #eef2ff;
+      --green: #16a34a;
+      --green-soft: #f0fdf4;
+      --amber: #d97706;
+      --amber-soft: #fffbeb;
+      --amber-border: #fde68a;
+      --red: #dc2626;
+      --red-soft: #fef2f2;
+      --sidebar-w: 236px;
+      --radius: 8px;
+      --radius-sm: 6px;
+      --shadow-sm: 0 1px 2px rgba(9, 9, 11, 0.04);
+      --shadow-lg: 0 20px 50px rgba(9, 9, 11, 0.14);
+    }
+
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body {
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      font-size: 13.5px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* App Shell */
+    .shell {
+      display: grid;
+      grid-template-columns: var(--sidebar-w) 1fr;
+      min-height: 100vh;
+    }
+
+    /* Sidebar */
+    aside.sidebar {
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      padding: 16px 12px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 10px 18px;
+    }
+    .brand-mark {
+      width: 26px;
+      height: 26px;
+      border-radius: 7px;
+      background: var(--ink);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+    .brand-name {
+      font-weight: 600;
+      font-size: 14px;
+      letter-spacing: -0.015em;
+      line-height: 1.1;
+    }
+    .brand-sub {
+      font-size: 11px;
+      color: var(--ink-muted);
+      margin-top: 2px;
+    }
+
+    .nav-group { margin-bottom: 18px; }
+    .nav-label {
+      font-size: 10.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--ink-muted);
+      padding: 0 10px;
+      margin-bottom: 6px;
+    }
+    .nav-item {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 10px;
+      border: 0;
+      background: transparent;
+      color: var(--ink-secondary);
+      border-radius: var(--radius-sm);
+      font: inherit;
+      font-weight: 500;
+      font-size: 13px;
+      cursor: pointer;
+      transition: background 0.12s ease, color 0.12s ease;
+    }
+    .nav-item-left { display: flex; align-items: center; gap: 9px; }
+    .nav-item svg { width: 15px; height: 15px; color: var(--ink-muted); flex-shrink: 0; }
+    .nav-item:hover { background: var(--surface-hover); color: var(--ink); }
+    .nav-item.active { background: var(--surface-muted); color: var(--ink); font-weight: 600; }
+    .nav-item.active svg { color: var(--ink); }
+    .nav-count {
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+      color: var(--ink-muted);
+      background: transparent;
+      padding: 1px 6px;
+      border-radius: 999px;
+    }
+    .nav-item.active .nav-count { background: #fff; color: var(--ink); border: 1px solid var(--border); }
+
+    /* Sidebar Footer Status */
+    .sidebar-footer {
+      margin-top: auto;
+      padding: 12px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--bg);
+    }
+    .status-line {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 500;
+      margin-bottom: 8px;
+    }
+    .dot-label { display: inline-flex; align-items: center; gap: 6px; }
+    .dot { width: 7px; height: 7px; border-radius: 999px; display: inline-block; flex-shrink: 0; }
+    .dot.green { background: var(--green); }
+    .dot.amber { background: var(--amber); }
+    .dot.red { background: var(--red); }
+    .dot.zinc { background: #a1a1aa; }
+    .dot.indigo { background: var(--indigo); }
+
+    .meter-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      margin-bottom: 5px;
+      font-variant-numeric: tabular-nums;
+    }
+    .meter-track {
+      height: 5px;
+      border-radius: 999px;
+      background: var(--border);
+      overflow: hidden;
+    }
+    .meter-fill {
+      height: 100%;
+      background: var(--ink);
+      border-radius: 999px;
+      transition: width 0.25s ease;
+    }
+    .meter-fill.danger { background: var(--red); }
+    .sidebar-meta {
+      margin-top: 9px;
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--ink-muted);
+    }
+
+    /* Main Content Area */
+    .main-col {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .dry-strip {
+      display: none;
+      background: var(--amber-soft);
+      border-bottom: 1px solid var(--amber-border);
+      color: #92400e;
+      font-size: 12.5px;
+      font-weight: 500;
+      padding: 7px 28px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .dry-strip.show { display: flex; }
+    .dry-strip button {
+      background: transparent;
+      border: 1px solid #f59e0b;
+      color: #92400e;
+      padding: 3px 9px;
+      border-radius: var(--radius-sm);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .dry-strip button:hover { background: #fef3c7; }
+
+    .topbar {
+      padding: 20px 28px 16px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+    }
+    .page-title {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 600;
+      letter-spacing: -0.025em;
+      line-height: 1.2;
+    }
+    .page-desc {
+      margin: 4px 0 0;
+      color: var(--ink-muted);
+      font-size: 13px;
+    }
+    .topbar-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+
+    .content {
+      padding: 22px 28px 48px;
+      max-width: 1220px;
+      width: 100%;
+    }
+    .view { display: none; }
+    .view.active { display: block; }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 34px;
+      padding: 0 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink);
+      font: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      box-shadow: var(--shadow-sm);
+      transition: background 0.12s ease, border-color 0.12s ease;
+    }
+    .btn:hover:not(:disabled) { background: var(--surface-muted); border-color: var(--border-strong); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .btn-primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+    .btn-danger {
+      color: var(--red);
+      border-color: #fecaca;
+      background: var(--surface);
+    }
+    .btn-danger:hover:not(:disabled) { background: var(--red-soft); border-color: #fca5a5; }
+    .btn-ghost {
+      border-color: transparent;
+      background: transparent;
+      box-shadow: none;
+      color: var(--ink-secondary);
+    }
+    .btn-ghost:hover:not(:disabled) { background: var(--surface-muted); color: var(--ink); }
+    .btn-sm { height: 28px; padding: 0 9px; font-size: 12px; }
+    .btn svg { width: 14px; height: 14px; }
+
+    /* Inputs */
+    input[type="text"], input[type="email"], input[type="url"], input[type="password"], input[type="number"], select, textarea {
+      width: 100%;
+      padding: 7px 10px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: var(--surface);
+      color: var(--ink);
+      font: inherit;
+      font-size: 13px;
+      transition: border-color 0.12s ease, box-shadow 0.12s ease;
+    }
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: var(--indigo);
+      box-shadow: 0 0 0 3px var(--indigo-soft);
+    }
+    textarea.mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.55;
+    }
+    label.field-label {
+      display: block;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--ink-secondary);
+      margin-bottom: 5px;
+    }
+    .field-hint { font-size: 11.5px; color: var(--ink-muted); margin-top: 4px; }
+
+    /* Cards */
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-sm);
+    }
+    .panel-pad { padding: 18px 20px; }
+
+    /* Stats row */
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 1px;
+      background: var(--border);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      margin-bottom: 18px;
+    }
+    .metric {
+      background: var(--surface);
+      padding: 14px 16px;
+    }
+    .metric-label { font-size: 12px; color: var(--ink-muted); }
+    .metric-val {
+      font-size: 22px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
+      margin-top: 3px;
+    }
+
+    /* Filter Toolbar */
+    .filter-bar {
+      padding: 12px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .segmented {
+      display: inline-flex;
+      background: var(--surface-muted);
+      padding: 3px;
+      border-radius: 7px;
+      gap: 2px;
+      flex-wrap: wrap;
+    }
+    .seg-btn {
+      border: 0;
+      background: transparent;
+      color: var(--ink-secondary);
+      padding: 4px 10px;
+      border-radius: 5px;
+      font: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .seg-btn:hover { color: var(--ink); }
+    .seg-btn.active {
+      background: var(--surface);
+      color: var(--ink);
+      box-shadow: var(--shadow-sm);
+    }
+    .seg-btn span {
+      color: var(--ink-muted);
+      font-variant-numeric: tabular-nums;
+      margin-left: 3px;
+    }
+    .search-box {
+      position: relative;
+      width: 240px;
+    }
+    .search-box svg {
+      position: absolute;
+      left: 9px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 14px;
+      height: 14px;
+      color: var(--ink-muted);
+      pointer-events: none;
+    }
+    .search-box input { padding-left: 30px; height: 32px; font-size: 12.5px; }
+
+    /* Table */
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td {
+      padding: 11px 14px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: middle;
+    }
+    tbody tr:last-child td { border-bottom: 0; }
+    tbody tr:hover { background: #fafafa; }
+    th {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--ink-muted);
+      background: var(--surface);
+      white-space: nowrap;
+    }
+    .cell-main { font-weight: 500; color: var(--ink); }
+    .cell-sub { font-size: 12px; color: var(--ink-muted); margin-top: 1px; }
+    .cell-select {
+      width: auto;
+      min-width: 128px;
+      height: 28px;
+      padding: 2px 7px;
+      font-size: 12px;
+      border-color: transparent;
+      background: transparent;
+      cursor: pointer;
+    }
+    .cell-select:hover { border-color: var(--border); background: var(--surface); }
+    .cell-select:focus { border-color: var(--indigo); background: var(--surface); }
+
+    /* Subtle Status Tags */
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--ink-secondary);
+      white-space: nowrap;
+    }
+    .tag.sent { border-color: #bbf7d0; background: var(--green-soft); color: #166534; }
+    .tag.failed { border-color: #fecaca; background: var(--red-soft); color: #991b1b; }
+    .tag.replied { border-color: #c7d2fe; background: var(--indigo-soft); color: #3730a3; }
+    .tag.warn { border-color: var(--amber-border); background: var(--amber-soft); color: #92400e; }
+
+    .row-actions { display: flex; align-items: center; gap: 4px; justify-content: flex-end; }
+    .pdf-link {
+      font-size: 11.5px;
+      color: var(--indigo);
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      margin-top: 2px;
+    }
+    .pdf-link:hover { text-decoration: underline; }
+
+    /* Empty state */
+    .empty {
+      padding: 52px 24px;
+      text-align: center;
+      color: var(--ink-muted);
+    }
+    .empty-title { font-size: 14px; font-weight: 600; color: var(--ink); margin-bottom: 4px; }
+    .empty p { margin: 0 0 16px; font-size: 13px; }
+
+    /* Import View */
+    .mode-switch {
+      display: inline-flex;
+      background: var(--surface-muted);
+      padding: 3px;
+      border-radius: 8px;
+      margin-bottom: 16px;
+    }
+    .mode-switch button {
+      border: 0;
+      background: transparent;
+      padding: 6px 14px;
+      border-radius: 6px;
+      font: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--ink-secondary);
+      cursor: pointer;
+    }
+    .mode-switch button.active { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-sm); }
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+    .shared-box {
+      display: none;
+      padding: 14px;
+      border-radius: var(--radius-sm);
+      background: var(--bg);
+      border: 1px solid var(--border);
+      margin-bottom: 14px;
+    }
+    .shared-box.show { display: grid; }
+
+    /* Resumes Grid */
+    .resume-cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 16px;
+    }
+    .resume-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      box-shadow: var(--shadow-sm);
+    }
+    .resume-card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+    .resume-title { font-weight: 600; font-size: 14px; }
+    .resume-file {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--bg);
+      border: 1px solid var(--border);
+      font-size: 12.5px;
+    }
+    .drop-area {
+      border: 1.5px dashed var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 18px;
+      text-align: center;
+      color: var(--ink-muted);
+      font-size: 12.5px;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .drop-area:hover, .drop-area.drag { border-color: var(--indigo); background: var(--indigo-soft); color: var(--indigo); }
+
+    /* Settings Two-Column Layout */
+    .settings-section {
+      display: grid;
+      grid-template-columns: 280px 1fr;
+      gap: 28px;
+      padding: 24px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .settings-section:first-child { padding-top: 4px; }
+    .settings-section:last-child { border-bottom: 0; }
+    .settings-title { font-weight: 600; font-size: 14px; margin: 0 0 4px; }
+    .settings-desc { color: var(--ink-muted); font-size: 12.5px; margin: 0; }
+    .settings-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+
+    /* Templates Split View */
+    .tpl-layout {
+      display: grid;
+      grid-template-columns: 260px 1fr;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface);
+      overflow: hidden;
+      min-height: 480px;
+      box-shadow: var(--shadow-sm);
+    }
+    .tpl-list {
+      border-right: 1px solid var(--border);
+      background: var(--bg);
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .tpl-item {
+      width: 100%;
+      text-align: left;
+      padding: 9px 11px;
+      border: 1px solid transparent;
+      background: transparent;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      font: inherit;
+    }
+    .tpl-item:hover { background: var(--surface-muted); }
+    .tpl-item.active { background: var(--surface); border-color: var(--border); box-shadow: var(--shadow-sm); }
+    .tpl-editor { padding: 20px 24px; display: flex; flex-direction: column; gap: 14px; }
+    .var-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .var-chip {
+      font-family: ui-monospace, SFMono-Regular, monospace;
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--ink-secondary);
+      cursor: pointer;
+    }
+    .var-chip:hover { border-color: var(--indigo); color: var(--indigo); background: var(--indigo-soft); }
+
+    /* Slide-over Preview Drawer */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(9, 9, 11, 0.32);
+      display: none;
+      justify-content: flex-end;
+      z-index: 80;
+    }
+    .drawer-backdrop.open { display: flex; }
+    .drawer {
+      width: 100%;
+      max-width: 600px;
+      height: 100vh;
+      background: var(--surface);
+      box-shadow: var(--shadow-lg);
+      display: flex;
+      flex-direction: column;
+      animation: slideIn 0.16s ease-out;
+    }
+    @keyframes slideIn { from { transform: translateX(24px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+    .drawer-head {
+      padding: 16px 22px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .drawer-body { padding: 20px 22px; overflow-y: auto; flex: 1; }
+    .drawer-foot {
+      padding: 14px 22px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--bg);
+    }
+    .email-meta {
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+      font-size: 13px;
+      margin-bottom: 14px;
+      display: grid;
+      gap: 6px;
+    }
+    .email-meta-row { display: grid; grid-template-columns: 78px 1fr; gap: 8px; }
+    .email-meta-k { color: var(--ink-muted); font-size: 12px; }
+    .email-paper {
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      background: #fff;
+      white-space: pre-wrap;
+      font-size: 13.5px;
+      line-height: 1.62;
+    }
+    .warn-box {
+      border: 1px solid var(--amber-border);
+      background: var(--amber-soft);
+      color: #92400e;
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+      font-size: 12.5px;
+      margin-bottom: 14px;
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      right: 22px;
+      bottom: 22px;
+      background: var(--ink);
+      color: #fff;
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 500;
+      box-shadow: 0 12px 28px rgba(9, 9, 11, 0.22);
+      z-index: 100;
+      display: none;
+      max-width: 400px;
+    }
+    .toast.show { display: block; }
+    .toast.err { background: #991b1b; }
+
+    /* Responsive */
+    @media (max-width: 900px) {
+      .shell { grid-template-columns: 1fr; }
+      aside.sidebar { position: relative; height: auto; border-right: 0; border-bottom: 1px solid var(--border); }
+      .metrics { grid-template-columns: repeat(2, 1fr); }
+      .settings-section { grid-template-columns: 1fr; gap: 12px; }
+      .tpl-layout { grid-template-columns: 1fr; }
+      .tpl-list { border-right: 0; border-bottom: 1px solid var(--border); }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <!-- SIDEBAR -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg>
+        </div>
+        <div>
+          <div class="brand-name">Referral Studio</div>
+          <div class="brand-sub">Job Outreach</div>
+        </div>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-label">Outreach</div>
+        <button class="nav-item active" data-view="pipeline">
+          <span class="nav-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18"/></svg>
+            Pipeline
+          </span>
+          <span class="nav-count" id="navCountTotal">0</span>
+        </button>
+        <button class="nav-item" data-view="import">
+          <span class="nav-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 5v14M5 12h14"/></svg>
+            Add &amp; Bulk Import
+          </span>
+        </button>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-label">Assets</div>
+        <button class="nav-item" data-view="resumes">
+          <span class="nav-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
+            Resumes
+          </span>
+          <span class="nav-count" id="navCountResumes">0/3</span>
+        </button>
+        <button class="nav-item" data-view="templates">
+          <span class="nav-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+            Templates
+          </span>
+        </button>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-label">System</div>
+        <button class="nav-item" data-view="settings">
+          <span class="nav-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            Settings
+          </span>
+        </button>
+        <button class="nav-item" data-view="logs">
+          <span class="nav-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 8v4l3 3"/><circle cx="12" cy="12" r="9"/></svg>
+            Activity Log
+          </span>
+        </button>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="status-line">
+          <span class="dot-label"><span id="sideModeDot" class="dot amber"></span><span id="sideModeText">Dry Run</span></span>
+          <span id="sideSmtp" class="muted" style="font-size:11px; color:var(--ink-muted);">SMTP —</span>
+        </div>
+        <div class="meter-label">
+          <span>Daily budget</span>
+          <span id="sideBudgetText">0 / 8</span>
+        </div>
+        <div class="meter-track">
+          <div id="sideBudgetBar" class="meter-fill" style="width:0%;"></div>
+        </div>
+        <div class="sidebar-meta">
+          <span id="sideWindow">Window —</span>
+          <button onclick="loadBootstrap()" style="border:0;background:none;padding:0;color:var(--ink-secondary);cursor:pointer;font-size:11px;font-weight:500;">Refresh</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- MAIN COLUMN -->
+    <div class="main-col">
+      <div id="dryStrip" class="dry-strip">
+        <span><strong>Dry Run mode is active.</strong> Emails are validated and logged locally — no real Gmail messages will be sent.</span>
+        <button onclick="switchView('settings')">Open Settings</button>
+      </div>
+
+      <header class="topbar">
+        <div>
+          <h1 id="pageTitle" class="page-title">Pipeline</h1>
+          <p id="pageDesc" class="page-desc">Review contacts, attach the right resume, preview, and send safely.</p>
+        </div>
+        <div class="topbar-actions" id="topbarActions">
+          <button class="btn" onclick="runFollowUps()">Run Follow-ups</button>
+          <button class="btn btn-primary" onclick="runBatchSend()">Send Queued Batch</button>
+        </div>
+      </header>
+
+      <div class="content">
+        <!-- PIPELINE VIEW -->
+        <section id="view-pipeline" class="view active">
+          <div class="metrics">
+            <div class="metric"><div class="metric-label">Total</div><div id="kpiTotal" class="metric-val">0</div></div>
+            <div class="metric"><div class="metric-label">Queued</div><div id="kpiQueued" class="metric-val">0</div></div>
+            <div class="metric"><div class="metric-label">Sent</div><div id="kpiSent" class="metric-val">0</div></div>
+            <div class="metric"><div class="metric-label">Follow-ups Due</div><div id="kpiFu" class="metric-val">0</div></div>
+            <div class="metric"><div class="metric-label">Replied</div><div id="kpiReplied" class="metric-val">0</div></div>
+          </div>
+
+          <div class="panel">
+            <div class="filter-bar">
+              <div class="segmented" id="filterTabs">
+                <button class="seg-btn active" data-filter="ALL">All <span id="fcAll">0</span></button>
+                <button class="seg-btn" data-filter="QUEUED">Queued <span id="fcQueued">0</span></button>
+                <button class="seg-btn" data-filter="NOT_SENT">Not Sent <span id="fcNotSent">0</span></button>
+                <button class="seg-btn" data-filter="SENT">Sent <span id="fcSent">0</span></button>
+                <button class="seg-btn" data-filter="FAILED">Failed <span id="fcFailed">0</span></button>
+                <button class="seg-btn" data-filter="REPLIED">Replied <span id="fcReplied">0</span></button>
+              </div>
+              <div class="search-box">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+                <input type="text" id="searchInput" placeholder="Search contacts... (/)" oninput="renderContacts()" />
+              </div>
+            </div>
+            <div class="table-wrap" id="contactsWrap"></div>
+          </div>
+        </section>
+
+        <!-- ADD & BULK IMPORT VIEW -->
+        <section id="view-import" class="view">
+          <div class="mode-switch">
+            <button id="impTabBulk" class="active" onclick="setImportMode('bulk')">Bulk Paste from Sheets</button>
+            <button id="impTabSingle" onclick="setImportMode('single')">Single Contact</button>
+          </div>
+
+          <!-- Bulk Paste Panel -->
+          <div id="impPanelBulk" class="panel panel-pad">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; margin-bottom:14px;">
+              <div>
+                <div style="font-weight:600; font-size:14.5px;">Copy &amp; paste rows from Google Sheets or Excel</div>
+                <div class="field-hint" style="margin-top:2px;">Tabs and commas are auto-detected. Header rows are skipped automatically.</div>
+              </div>
+              <label class="btn btn-sm" style="cursor:pointer;">
+                Upload CSV / TSV
+                <input type="file" accept=".csv,.tsv,.txt" style="display:none;" onchange="handleCsvFile(this)" />
+              </label>
+            </div>
+
+            <div class="form-grid" style="margin-bottom:14px;">
+              <div>
+                <label class="field-label">Column format</label>
+                <select id="pasteMode" onchange="toggleSharedBox(); parseBulkPaste();">
+                  <option value="SIMPLE">Company, Role, Name, Type, Email, Job URL, Resume Type</option>
+                  <option value="SHEET_FULL">Full Job Contacts Sheet (A–S)</option>
+                  <option value="EMAILS_ONLY">Contacts only (Name, Type, Email — uses shared job)</option>
+                </select>
+              </div>
+              <div>
+                <label class="field-label">Default Resume Type</label>
+                <select id="bulkDefResumeType" onchange="parseBulkPaste()"></select>
+              </div>
+              <div>
+                <label class="field-label">Default Template Profile</label>
+                <select id="bulkDefProfile" onchange="parseBulkPaste()"></select>
+              </div>
+              <div>
+                <label class="field-label">Initial queue status</label>
+                <select id="bulkSendFlag" onchange="parseBulkPaste()">
+                  <option value="No">Review first (Send? = No)</option>
+                  <option value="Yes">Ready to send (Send? = Yes)</option>
+                </select>
+              </div>
+            </div>
+
+            <div id="sharedJobBox" class="form-grid shared-box">
+              <div><label class="field-label">Shared Company *</label><input id="sharedCompany" type="text" placeholder="Acme Corp" oninput="parseBulkPaste()" /></div>
+              <div><label class="field-label">Shared Role *</label><input id="sharedRole" type="text" placeholder="Data Analyst" oninput="parseBulkPaste()" /></div>
+              <div><label class="field-label">Shared Job URL</label><input id="sharedUrl" type="url" placeholder="https://..." oninput="parseBulkPaste()" /></div>
+              <div><label class="field-label">Default Contact Type</label><select id="sharedContactType" onchange="parseBulkPaste()"></select></div>
+            </div>
+
+            <textarea id="bulkPasteInput" class="mono" rows="7" placeholder="Paste rows here...
+Acme Corp	Data Analyst	Priya Sharma	Hiring Manager	priya@acme.com	https://acme.com/jobs/1	DATA ANALYST
+Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://beta.ai/careers	DATA SCIENTIST" oninput="parseBulkPaste()"></textarea>
+
+            <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-top:14px;">
+              <label style="display:inline-flex; align-items:center; gap:7px; font-size:12.5px; color:var(--ink-secondary); cursor:pointer;">
+                <input type="checkbox" id="skipDuplicates" checked /> Skip duplicate Job + Email
+              </label>
+              <div style="display:flex; gap:8px;">
+                <button class="btn" onclick="document.getElementById('bulkPasteInput').value=''; parseBulkPaste();">Clear</button>
+                <button class="btn btn-primary" id="btnImportBulk" onclick="importBulkRows()" disabled>Import 0 valid rows</button>
+              </div>
+            </div>
+
+            <div id="bulkSummary" class="field-hint" style="margin-top:12px;"></div>
+            <div class="table-wrap" id="bulkWrap" style="display:none; margin-top:10px; border:1px solid var(--border); border-radius:var(--radius-sm);">
+              <table>
+                <thead><tr><th>#</th><th>Company</th><th>Role</th><th>Contact</th><th>Type</th><th>Email</th><th>Resume</th><th>Check</th></tr></thead>
+                <tbody id="bulkBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Single Contact Panel -->
+          <div id="impPanelSingle" class="panel panel-pad" style="display:none;">
+            <div class="form-grid">
+              <div><label class="field-label">Company *</label><input id="addCompany" type="text" placeholder="e.g. Acme Analytics" /></div>
+              <div><label class="field-label">Role *</label><input id="addRole" type="text" placeholder="e.g. Data Analyst" /></div>
+              <div><label class="field-label">Contact Name</label><input id="addName" type="text" placeholder="e.g. Priya Sharma" /></div>
+              <div><label class="field-label">Contact Type *</label><select id="addType"></select></div>
+              <div><label class="field-label">Email *</label><input id="addEmail" type="email" placeholder="priya@company.com" /></div>
+              <div><label class="field-label">Job URL</label><input id="addUrl" type="url" placeholder="https://..." /></div>
+              <div><label class="field-label">Template Profile</label><select id="addProfile"></select></div>
+              <div><label class="field-label">Resume Type</label><select id="addResumeType"></select></div>
+              <div><label class="field-label">Queue for Send?</label><select id="addSend"><option value="No">No — review first</option><option value="Yes">Yes — ready to send</option></select></div>
+            </div>
+            <div style="margin-top:14px;"><label class="field-label">Notes</label><input id="addNotes" type="text" placeholder="Optional context for this contact" /></div>
+            <div style="margin-top:18px; display:flex; justify-content:flex-end;">
+              <button class="btn btn-primary" onclick="addSingleContact()">Add Contact</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- RESUMES VIEW -->
+        <section id="view-resumes" class="view">
+          <div class="resume-cards" id="resumeGrid"></div>
+        </section>
+
+        <!-- TEMPLATES VIEW -->
+        <section id="view-templates" class="view">
+          <div class="tpl-layout">
+            <div class="tpl-list" id="tplList"></div>
+            <div class="tpl-editor" id="tplEditor"></div>
+          </div>
+        </section>
+
+        <!-- SETTINGS VIEW -->
+        <section id="view-settings" class="view">
+          <div class="panel panel-pad" id="settingsContainer"></div>
+          <div style="display:flex; justify-content:flex-end; margin-top:16px;">
+            <button class="btn btn-primary" onclick="saveSettings()">Save Settings</button>
+          </div>
+        </section>
+
+        <!-- LOGS VIEW -->
+        <section id="view-logs" class="view">
+          <div class="panel panel-pad" style="margin-bottom:16px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px;">
+            <div>
+              <div style="font-weight:600; font-size:14px;">Maintenance &amp; Safety</div>
+              <div class="field-hint" style="margin-top:2px;">Reset internal retry queues or today's local send counter without affecting Google's actual limits.</div>
+            </div>
+            <div style="display:flex; gap:8px;">
+              <button class="btn btn-sm" onclick="postAction('/api/actions/reset-retries', 'Retry timers cleared.')">Reset Retry Timers</button>
+              <button class="btn btn-sm btn-danger" onclick="if(confirm('Reset internal daily send counter and circuit breaker?')) postAction('/api/actions/reset-quota', 'Quota counter reset.')">Reset Quota Breaker</button>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="filter-bar">
+              <div class="segmented" id="logFilterTabs">
+                <button class="seg-btn active" data-lfilter="ALL">All</button>
+                <button class="seg-btn" data-lfilter="SENT">Sent</button>
+                <button class="seg-btn" data-lfilter="DRY_RUN">Dry Run</button>
+                <button class="seg-btn" data-lfilter="FAILED">Failed</button>
+                <button class="seg-btn" data-lfilter="SKIPPED">Skipped</button>
+              </div>
+              <button class="btn btn-sm" onclick="loadBootstrap()">Refresh Log</button>
+            </div>
+            <div class="table-wrap" id="logsWrap"></div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- Hidden file input for per-row custom PDF -->
+  <input type="file" id="rowPdfInput" accept="application/pdf,.pdf" style="display:none;" onchange="handleRowPdf(this)" />
+
+  <!-- PREVIEW SLIDE-OVER DRAWER -->
+  <div id="previewDrawer" class="drawer-backdrop" onclick="if(event.target===this) closePreview()">
+    <div class="drawer">
+      <div class="drawer-head">
+        <div>
+          <div style="font-weight:600; font-size:15px;">Email Preview</div>
+          <div id="previewMeta" class="field-hint" style="margin-top:2px;"></div>
+        </div>
+        <button class="btn btn-ghost btn-sm" onclick="closePreview()">Close (Esc)</button>
+      </div>
+      <div class="drawer-body">
+        <div id="previewWarnings" class="warn-box" style="display:none;"></div>
+        <div class="email-meta">
+          <div class="email-meta-row"><span class="email-meta-k">To</span><span id="previewTo"></span></div>
+          <div class="email-meta-row"><span class="email-meta-k">Subject</span><span id="previewSubject" style="font-weight:600;"></span></div>
+          <div class="email-meta-row"><span class="email-meta-k">Resume</span><span id="previewAttachment"></span></div>
+        </div>
+        <div id="previewBody" class="email-paper"></div>
+      </div>
+      <div class="drawer-foot">
+        <button class="btn" onclick="closePreview()">Cancel</button>
+        <button class="btn btn-primary" id="btnPreviewSend" onclick="sendFromPreview()">Send Now</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const STATE = {
+      data: null,
+      view: "pipeline",
+      filter: "ALL",
+      logFilter: "ALL",
+      selectedTplId: null,
+      parsedBulkRows: [],
+      pendingContactId: null,
+      previewContactId: null
+    };
+
+    const PAGE_META = {
+      pipeline: ["Pipeline", "Review contacts, assign resumes, preview, and send safely."],
+      import: ["Add & Bulk Import", "Paste rows directly from Google Sheets or add a contact one by one."],
+      resumes: ["Resumes", "Upload PDFs for Data Analyst, Data Scientist, and Default fallback."],
+      templates: ["Templates", "Edit reusable referral email templates with dynamic variables."],
+      settings: ["Settings", "Configure sender identity, Gmail SMTP, safety limits, and sending rules."],
+      logs: ["Activity Log", "Audit trail of every dry run, send, skip, import, and upload."]
+    };
+
+    const SETTING_GROUPS = [
+      {
+        title: "Sender Identity",
+        desc: "Used in email headers and your plain-text signature.",
+        keys: ["My Name", "My Email", "Phone", "LinkedIn URL", "Portfolio URL", "GitHub URL"]
+      },
+      {
+        title: "Gmail SMTP",
+        desc: "Use a 16-character Google App Password. Credentials stay local in data/db.json.",
+        keys: ["SMTP Host", "SMTP Port", "SMTP User", "SMTP App Password"]
+      },
+      {
+        title: "Safety & Sending Limits",
+        desc: "Protect your Gmail account from accidental sends and rate limits.",
+        keys: ["Dry Run", "Send Initial Emails", "Daily Gmail Send Budget", "Max Initial Emails Per Run", "Max Follow-ups Per Run", "Blocked Recipient Emails", "Retry Failed Emails", "Retry Delay Hours", "Send Window Enabled", "Send Window Start Hour", "Send Window End Hour"]
+      },
+      {
+        title: "Follow-ups & Templates",
+        desc: "Timing rules and default template selection behavior.",
+        keys: ["Send Follow-up 1", "Send Follow-up 2", "Follow-up 1 Days", "Follow-up 2 Days", "Template Selection Mode", "Default Template Profile"]
+      }
+    ];
+
+    const YES_NO_KEYS = ["Dry Run", "Send Initial Emails", "Send Follow-up 1", "Send Follow-up 2", "Retry Failed Emails", "Send Window Enabled"];
+
+    function esc(s) {
+      return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    function showToast(msg, kind) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.className = "toast show" + (kind === "err" ? " err" : "");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.className = "toast", 3800);
+    }
+
+    async function api(url, opts = {}) {
+      const res = await fetch(url, { headers: { "Content-Type": "application/json", ...(opts.headers || {}) }, ...opts });
+      const data = await res.json();
+      if (!res.ok && data.error) throw new Error(data.error);
+      return data;
+    }
+
+    function switchView(view) {
+      STATE.view = view;
+      document.querySelectorAll(".nav-item").forEach(b => b.classList.toggle("active", b.dataset.view === view));
+      document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.id === "view-" + view));
+      const [t, d] = PAGE_META[view];
+      document.getElementById("pageTitle").textContent = t;
+      document.getElementById("pageDesc").textContent = d;
+      document.getElementById("topbarActions").style.display = view === "pipeline" ? "flex" : "none";
+    }
+
+    document.querySelectorAll(".nav-item").forEach(btn => btn.addEventListener("click", () => switchView(btn.dataset.view)));
+
+    document.getElementById("filterTabs").addEventListener("click", e => {
+      const b = e.target.closest(".seg-btn");
+      if (!b) return;
+      STATE.filter = b.dataset.filter;
+      document.querySelectorAll("#filterTabs .seg-btn").forEach(x => x.classList.toggle("active", x === b));
+      renderContacts();
+    });
+
+    document.getElementById("logFilterTabs").addEventListener("click", e => {
+      const b = e.target.closest(".seg-btn");
+      if (!b) return;
+      STATE.logFilter = b.dataset.lfilter;
+      document.querySelectorAll("#logFilterTabs .seg-btn").forEach(x => x.classList.toggle("active", x === b));
+      renderLogs();
+    });
+
+    document.addEventListener("keydown", e => {
+      if (e.key === "Escape") closePreview();
+      if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) {
+        e.preventDefault();
+        switchView("pipeline");
+        document.getElementById("searchInput").focus();
+      }
+    });
+
+    function setImportMode(mode) {
+      document.getElementById("impTabBulk").classList.toggle("active", mode === "bulk");
+      document.getElementById("impTabSingle").classList.toggle("active", mode === "single");
+      document.getElementById("impPanelBulk").style.display = mode === "bulk" ? "block" : "none";
+      document.getElementById("impPanelSingle").style.display = mode === "single" ? "block" : "none";
+    }
+
+    async function loadBootstrap() {
+      try {
+        STATE.data = await api("/api/bootstrap");
+        if (!STATE.selectedTplId && STATE.data.templates.length) STATE.selectedTplId = STATE.data.templates[0].id;
+        renderChrome();
+        renderDropdowns();
+        renderContacts();
+        renderResumes();
+        renderTemplates();
+        renderSettings();
+        renderLogs();
+      } catch (err) {
+        showToast("Load error: " + err.message, "err");
+      }
+    }
+
+    function renderChrome() {
+      const st = STATE.data.status;
+      document.getElementById("navCountTotal").textContent = st.counts.total;
+      const uploadedCount = ["DATA_ANALYST", "DATA_SCIENTIST", "DEFAULT"].filter(k => Boolean(STATE.data.resumes[k])).length;
+      document.getElementById("navCountResumes").textContent = `${uploadedCount}/3`;
+
+      document.getElementById("kpiTotal").textContent = st.counts.total;
+      document.getElementById("kpiQueued").textContent = st.counts.queued;
+      document.getElementById("kpiSent").textContent = st.counts.sent;
+      document.getElementById("kpiFu").textContent = st.counts.followUpsDue;
+      document.getElementById("kpiReplied").textContent = st.counts.replied;
+
+      document.getElementById("fcAll").textContent = st.counts.total;
+      document.getElementById("fcQueued").textContent = st.counts.queued;
+      document.getElementById("fcNotSent").textContent = st.counts.notSent;
+      document.getElementById("fcSent").textContent = st.counts.sent;
+      document.getElementById("fcFailed").textContent = st.counts.failed;
+      document.getElementById("fcReplied").textContent = st.counts.replied;
+
+      document.getElementById("sideModeDot").className = "dot " + (st.dryRun ? "amber" : "green");
+      document.getElementById("sideModeText").textContent = st.dryRun ? "Dry Run" : "Live Send";
+      document.getElementById("dryStrip").classList.toggle("show", st.dryRun);
+      document.getElementById("sideSmtp").textContent = st.smtpConfigured ? "SMTP ready" : "SMTP unset";
+      document.getElementById("sideWindow").textContent = st.withinWindow ? "Window open" : "Window closed";
+      document.getElementById("sideBudgetText").textContent = `${st.quota.used} / ${st.quota.budget}`;
+      const pct = Math.min(100, Math.round((st.quota.used / Math.max(1, st.quota.budget)) * 100));
+      const bar = document.getElementById("sideBudgetBar");
+      bar.style.width = pct + "%";
+      bar.classList.toggle("danger", st.quota.blocked || st.quota.used >= st.quota.budget);
+    }
+
+    function fillSelect(id, opts, allowBlank, blankLabel) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      const prev = el.value;
+      el.innerHTML = (allowBlank ? `<option value="">${esc(blankLabel)}</option>` : "") +
+        opts.map(o => `<option value="${esc(o)}">${esc(o)}</option>`).join("");
+      if (prev && opts.includes(prev)) el.value = prev;
+    }
+
+    function renderDropdowns() {
+      fillSelect("addType", STATE.data.contactTypes, false);
+      fillSelect("sharedContactType", STATE.data.contactTypes, false);
+      fillSelect("addProfile", STATE.data.profiles, false);
+      fillSelect("bulkDefProfile", STATE.data.profiles, false);
+      fillSelect("addResumeType", STATE.data.resumeTypes, true, "Legacy fallback (default)");
+      fillSelect("bulkDefResumeType", STATE.data.resumeTypes, true, "Legacy fallback (default)");
+    }
+
+    function renderContacts() {
+      const q = document.getElementById("searchInput").value.trim().toLowerCase();
+      const f = STATE.filter;
+      const list = STATE.data.contacts.filter(c => {
+        if (f === "SENT" && c.emailStatus !== "SENT") return false;
+        if (f === "FAILED" && c.emailStatus !== "FAILED") return false;
+        if (f === "NOT_SENT" && (c.emailStatus === "SENT" || c.emailStatus === "FAILED")) return false;
+        if (f === "QUEUED" && !(c.send === "Yes" && c.emailStatus !== "SENT")) return false;
+        if (f === "REPLIED" && c.replyStatus !== "REPLIED") return false;
+        if (!q) return true;
+        return [c.company, c.role, c.contactName, c.email, c.contactType].join(" ").toLowerCase().includes(q);
+      });
+
+      const wrap = document.getElementById("contactsWrap");
+      if (!list.length) {
+        const isEmpty = STATE.data.contacts.length === 0;
+        wrap.innerHTML = `<div class="empty">
+          <div class="empty-title">${isEmpty ? "No contacts yet" : "No matching contacts"}</div>
+          <p>${isEmpty ? "Paste rows directly from Google Sheets or add a contact to get started." : "Try adjusting your search or filter."}</p>
+          ${isEmpty ? `<button class="btn btn-primary" onclick="switchView('import')">Add or Import Contacts</button>` : ""}
+        </div>`;
+        return;
+      }
+
+      wrap.innerHTML = `<table>
+        <thead><tr>
+          <th>Company &amp; Role</th>
+          <th>Contact</th>
+          <th>Template</th>
+          <th>Resume</th>
+          <th>Status</th>
+          <th style="text-align:right;">Actions</th>
+        </tr></thead>
+        <tbody>
+        ${list.map(c => {
+          const profOpts = STATE.data.profiles.map(p => `<option value="${esc(p)}" ${c.templateProfile === p ? "selected" : ""}>${esc(p)}</option>`).join("");
+          const rtOpts = `<option value="" ${!c.resumeType ? "selected" : ""}>Default</option>` +
+            STATE.data.resumeTypes.map(t => `<option value="${esc(t)}" ${c.resumeType === t ? "selected" : ""}>${esc(t)}</option>`).join("");
+          const isSent = c.emailStatus === "SENT";
+          const stTag = isSent
+            ? `<span class="tag sent"><span class="dot green"></span>Sent</span>`
+            : c.emailStatus === "FAILED"
+              ? `<span class="tag failed"><span class="dot red"></span>Failed</span>`
+              : `<span class="tag"><span class="dot zinc"></span>Not sent</span>`;
+          return `<tr>
+            <td>
+              <div class="cell-main">${esc(c.company)}</div>
+              <div class="cell-sub">${esc(c.role)}</div>
+            </td>
+            <td>
+              <div class="cell-main" style="font-weight:400;">${esc(c.contactName || "—")} <span class="cell-sub">· ${esc(c.contactType)}</span></div>
+              <div class="cell-sub">${esc(c.email)}</div>
+            </td>
+            <td><select class="cell-select" onchange="patchContact(${c.id}, {templateProfile: this.value})">${profOpts}</select></td>
+            <td>
+              <select class="cell-select" onchange="patchContact(${c.id}, {resumeType: this.value})">${rtOpts}</select>
+              <div>
+                ${c.customResume
+                  ? `<a class="pdf-link" href="/uploads/${encodeURIComponent(c.customResume.storedName)}" target="_blank">${esc(c.customResume.originalName)}</a>`
+                  : `<button class="btn-ghost" style="font-size:11.5px;padding:1px 6px;cursor:pointer;border-radius:4px;" onclick="triggerRowPdf(${c.id})">+ Custom PDF</button>`}
+              </div>
+            </td>
+            <td>
+              ${stTag}
+              ${c.replyStatus === "REPLIED" ? ` <span class="tag replied"><span class="dot indigo"></span>Replied</span>` : ""}
+            </td>
+            <td>
+              <div class="row-actions">
+                <button class="btn btn-sm" onclick="openPreview(${c.id})">Preview</button>
+                <button class="btn btn-sm btn-primary" ${isSent ? "disabled" : ""} onclick="sendContact(${c.id})">${STATE.data.status.dryRun ? "Dry Run" : "Send"}</button>
+                ${isSent && c.replyStatus !== "REPLIED" ? `<button class="btn btn-sm" title="Mark Replied" onclick="patchContact(${c.id}, {replyStatus: 'REPLIED'})">Replied</button>` : ""}
+                <button class="btn btn-ghost btn-sm" title="Delete" onclick="deleteContact(${c.id})">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>
+                </button>
+              </div>
+            </td>
+          </tr>`;
+        }).join("")}
+        </tbody>
+      </table>`;
+    }
+
+    async function patchContact(id, patch) {
+      try {
+        await api(`/api/contacts/${id}`, { method: "PATCH", body: JSON.stringify(patch) });
+        showToast("Saved changes.");
+        loadBootstrap();
+      } catch (err) { showToast(err.message, "err"); }
+    }
+
+    async function deleteContact(id) {
+      if (!confirm(`Delete contact #${id}?`)) return;
+      try {
+        await api(`/api/contacts/${id}`, { method: "DELETE" });
+        showToast("Contact deleted.");
+        loadBootstrap();
+      } catch (err) { showToast(err.message, "err"); }
+    }
+
+    async function addSingleContact() {
+      try {
+        await api("/api/contacts", {
+          method: "POST",
+          body: JSON.stringify({
+            company: document.getElementById("addCompany").value.trim(),
+            role: document.getElementById("addRole").value.trim(),
+            contactName: document.getElementById("addName").value.trim(),
+            contactType: document.getElementById("addType").value,
+            email: document.getElementById("addEmail").value.trim(),
+            jobUrl: document.getElementById("addUrl").value.trim(),
+            templateProfile: document.getElementById("addProfile").value,
+            resumeType: document.getElementById("addResumeType").value,
+            send: document.getElementById("addSend").value,
+            notes: document.getElementById("addNotes").value.trim()
+          })
+        });
+        showToast("Contact added to pipeline.");
+        ["addCompany", "addRole", "addName", "addEmail", "addUrl", "addNotes"].forEach(id => document.getElementById(id).value = "");
+        await loadBootstrap();
+        switchView("pipeline");
+      } catch (err) { showToast(err.message, "err"); }
+    }
+
+    // Bulk Paste
+    function toggleSharedBox() {
+      document.getElementById("sharedJobBox").classList.toggle("show", document.getElementById("pasteMode").value === "EMAILS_ONLY");
+    }
+
+    function handleCsvFile(input) {
+      const f = input.files && input.files[0];
+      if (!f) return;
+      const r = new FileReader();
+      r.onload = () => { document.getElementById("bulkPasteInput").value = r.result || ""; parseBulkPaste(); };
+      r.readAsText(f);
+    }
+
+    function splitLine(line) {
+      if (line.includes("\t")) return line.split("\t").map(c => c.trim());
+      const out = []; let cur = "", q = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') { if (q && line[i + 1] === '"') { cur += '"'; i++; } else q = !q; }
+        else if (ch === "," && !q) { out.push(cur.trim()); cur = ""; }
+        else cur += ch;
+      }
+      out.push(cur.trim());
+      return out;
+    }
+
+    function parseBulkPaste() {
+      const text = document.getElementById("bulkPasteInput").value;
+      const mode = document.getElementById("pasteMode").value;
+      const defRT = document.getElementById("bulkDefResumeType").value;
+      const defProf = document.getElementById("bulkDefProfile").value || "AUTO";
+      const sendFlag = document.getElementById("bulkSendFlag").value;
+      const sComp = document.getElementById("sharedCompany").value.trim();
+      const sRole = document.getElementById("sharedRole").value.trim();
+      const sUrl = document.getElementById("sharedUrl").value.trim();
+      const sType = document.getElementById("sharedContactType").value;
+
+      const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const parsed = [], seen = {};
+      lines.forEach((line, idx) => {
+        const cols = splitLine(line);
+        const low = cols.join(" ").toLowerCase();
+        if (idx === 0 && low.includes("email") && (low.includes("company") || low.includes("name"))) return;
+
+        let obj;
+        if (mode === "SHEET_FULL") {
+          obj = { jobUrl: cols[0] || "", company: cols[1] || "", role: cols[2] || "", contactName: cols[4] || "", contactType: cols[5] || "", email: cols[6] || "", send: cols[7] || sendFlag, notes: cols[16] || "", templateProfile: cols[17] || defProf, resumeType: cols[18] || defRT };
+        } else if (mode === "EMAILS_ONLY") {
+          obj = cols.length === 1 && cols[0].includes("@")
+            ? { company: sComp, role: sRole, jobUrl: sUrl, contactName: "", contactType: sType, email: cols[0], send: sendFlag, templateProfile: defProf, resumeType: defRT }
+            : { company: sComp, role: sRole, jobUrl: sUrl, contactName: cols[0] || "", contactType: cols[1] || sType, email: cols[2] || "", send: sendFlag, templateProfile: defProf, resumeType: defRT };
+        } else {
+          obj = { company: cols[0] || "", role: cols[1] || "", contactName: cols[2] || "", contactType: cols[3] || "", email: cols[4] || "", jobUrl: cols[5] || "", resumeType: cols[6] || defRT, templateProfile: defProf, send: sendFlag };
+        }
+
+        const issues = [];
+        if (!obj.company) issues.push("Missing company");
+        if (!obj.role) issues.push("Missing role");
+        if (!obj.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(obj.email)) issues.push("Invalid email");
+        const k = `${obj.jobUrl}|${obj.company}|${obj.role}|${obj.email}`.toLowerCase();
+        if (seen[k]) issues.push("Duplicate"); else seen[k] = true;
+        parsed.push({ obj, issues });
+      });
+
+      STATE.parsedBulkRows = parsed;
+      const valid = parsed.filter(r => !r.issues.length).length;
+      const btn = document.getElementById("btnImportBulk");
+      btn.textContent = `Import ${valid} valid row${valid === 1 ? "" : "s"}`;
+      btn.disabled = valid === 0;
+      document.getElementById("bulkSummary").textContent = parsed.length ? `Parsed ${parsed.length} row(s) — ${valid} valid, ${parsed.length - valid} flagged.` : "";
+      document.getElementById("bulkWrap").style.display = parsed.length ? "block" : "none";
+      document.getElementById("bulkBody").innerHTML = parsed.map((r, i) => `
+        <tr>
+          <td class="cell-sub">${i + 1}</td>
+          <td class="cell-main">${esc(r.obj.company)}</td>
+          <td>${esc(r.obj.role)}</td>
+          <td>${esc(r.obj.contactName || "—")}</td>
+          <td class="cell-sub">${esc(r.obj.contactType)}</td>
+          <td>${esc(r.obj.email)}</td>
+          <td class="cell-sub">${esc(r.obj.resumeType || "Default")}</td>
+          <td>${r.issues.length ? `<span class="tag failed"><span class="dot red"></span>${esc(r.issues.join("; "))}</span>` : `<span class="tag sent"><span class="dot green"></span>Valid</span>`}</td>
+        </tr>`).join("");
+    }
+
+    async function importBulkRows() {
+      const rows = STATE.parsedBulkRows.filter(r => !r.issues.length).map(r => r.obj);
+      if (!rows.length) return;
+      try {
+        const res = await api("/api/contacts/bulk", { method: "POST", body: JSON.stringify({ rows, skipDuplicates: document.getElementById("skipDuplicates").checked }) });
+        showToast(`Imported ${res.added} contact(s). Skipped ${res.skipped}.`);
+        document.getElementById("bulkPasteInput").value = "";
+        parseBulkPaste();
+        await loadBootstrap();
+        switchView("pipeline");
+      } catch (err) { showToast(err.message, "err"); }
+    }
+
+    // Resumes
+    function renderResumes() {
+      const r = STATE.data.resumes;
+      const slots = [
+        { target: "DATA_ANALYST", title: "Data Analyst", meta: r.DATA_ANALYST, desc: "Attached when Resume Type is DATA ANALYST." },
+        { target: "DATA_SCIENTIST", title: "Data Scientist", meta: r.DATA_SCIENTIST, desc: "Attached when Resume Type is DATA SCIENTIST." },
+        { target: "DEFAULT", title: "Default Resume", meta: r.DEFAULT, desc: "Fallback when Resume Type is blank and no custom PDF is attached." }
+      ];
+      document.getElementById("resumeGrid").innerHTML = slots.map(c => `
+        <div class="resume-card">
+          <div class="resume-card-top">
+            <div>
+              <div class="resume-title">${esc(c.title)}</div>
+              <div class="field-hint">${esc(c.desc)}</div>
+            </div>
+            ${c.meta ? `<span class="tag sent"><span class="dot green"></span>Ready</span>` : `<span class="tag warn"><span class="dot amber"></span>Missing</span>`}
+          </div>
+          ${c.meta ? `
+            <div class="resume-file">
+              <div style="min-width:0;">
+                <div style="font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(c.meta.originalName)}</div>
+                <div class="cell-sub">${Math.round(c.meta.size / 1024)} KB</div>
+              </div>
+              <a class="btn btn-sm" href="/uploads/${encodeURIComponent(c.meta.storedName)}" target="_blank" style="text-decoration:none;">View</a>
+            </div>` : ""}
+          <div class="drop-area" onclick="document.getElementById('up-${c.target}').click()">
+            ${c.meta ? "Replace PDF" : "Click to upload PDF"} · Max 10 MB
+            <input id="up-${c.target}" type="file" accept="application/pdf,.pdf" style="display:none;" onchange="uploadLibPdf(this, '${c.target}')" />
+          </div>
+        </div>`).join("");
+    }
+
+    function uploadLibPdf(input, target) {
+      const f = input.files && input.files[0];
+      if (f) sendPdfUpload(f, target, null);
+    }
+
+    function triggerRowPdf(contactId) {
+      STATE.pendingContactId = contactId;
+      const inp = document.getElementById("rowPdfInput");
+      inp.value = "";
+      inp.click();
+    }
+
+    function handleRowPdf(input) {
+      const f = input.files && input.files[0];
+      if (f && STATE.pendingContactId) sendPdfUpload(f, "CONTACT", STATE.pendingContactId);
+    }
+
+    function sendPdfUpload(file, target, contactId) {
+      if (!/\.pdf$/i.test(file.name)) return showToast("Only .pdf files are supported.", "err");
+      if (file.size > 10 * 1024 * 1024) return showToast("PDF must be 10 MB or smaller.", "err");
+      const reader = new FileReader();
+      reader.onload = async () => {
+        try {
+          const res = await api("/api/resumes/upload", {
+            method: "POST",
+            body: JSON.stringify({ fileName: file.name, base64Data: reader.result, target, contactId })
+          });
+          showToast(`Uploaded ${res.resume.originalName}.`);
+          loadBootstrap();
+        } catch (err) { showToast(err.message, "err"); }
+      };
+      reader.readAsDataURL(file);
+    }
+
+    // Templates Master-Detail
+    function renderTemplates() {
+      const tpls = STATE.data.templates || [];
+      if (!tpls.length) return;
+      document.getElementById("tplList").innerHTML = tpls.map(t => `
+        <button class="tpl-item ${t.id === STATE.selectedTplId ? "active" : ""}" onclick="selectTemplate('${esc(t.id)}')">
+          <div style="font-weight:500;font-size:13px;">${esc(t.profile)}</div>
+          <div class="cell-sub">${esc(t.contactType)}</div>
+        </button>`).join("");
+
+      const active = tpls.find(t => t.id === STATE.selectedTplId) || tpls[0];
+      const vars = ["{{FirstName}}", "{{Role}}", "{{Company}}", "{{JobPosting}}", "{{Signature}}"];
+      document.getElementById("tplEditor").innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+          <div>
+            <div style="font-weight:600;font-size:15px;">${esc(active.profile)} · ${esc(active.contactType)}</div>
+            <div class="cell-sub" style="font-family:ui-monospace,monospace;">${esc(active.id)}</div>
+          </div>
+          <button class="btn btn-primary btn-sm" onclick="saveTemplate('${esc(active.id)}')">Save Template</button>
+        </div>
+        <div>
+          <label class="field-label">Subject</label>
+          <input id="tplSubj" type="text" value="${esc(active.subject)}" />
+        </div>
+        <div>
+          <label class="field-label">Initial Body</label>
+          <textarea id="tplBody" rows="11">${esc(active.initialBody)}</textarea>
+          <div class="var-chips" style="margin-top:8px;">
+            ${vars.map(v => `<button class="var-chip" type="button" onclick="insertVar('${v}')">${v}</button>`).join("")}
+          </div>
+        </div>`;
+    }
+
+    function selectTemplate(id) {
+      STATE.selectedTplId = id;
+      renderTemplates();
+    }
+
+    function insertVar(token) {
+      const ta = document.getElementById("tplBody");
+      const start = ta.selectionStart || ta.value.length;
+      const end = ta.selectionEnd || start;
+      ta.value = ta.value.slice(0, start) + token + ta.value.slice(end);
+      ta.focus();
+      ta.selectionStart = ta.selectionEnd = start + token.length;
+    }
+
+    async function saveTemplate(id) {
+      try {
+        await api(`/api/templates/${encodeURIComponent(id)}`, {
+          method: "PUT",
+          body: JSON.stringify({ subject: document.getElementById("tplSubj").value, initialBody: document.getElementById("tplBody").value })
+        });
+        showToast("Template saved.");
+        loadBootstrap();
+      } catch (err) { showToast(err.message, "err"); }
+    }
+
+    // Settings
+    function renderSettings() {
+      const byKey = {};
+      (STATE.data.settings || []).forEach(s => { byKey[s.key] = s; });
+      const usedKeys = new Set();
+
+      const renderField = s => {
+        usedKeys.add(s.key);
+        let ctrl;
+        if (YES_NO_KEYS.includes(s.key)) {
+          const v = String(s.value).toUpperCase() === "YES" ? "YES" : "NO";
+          ctrl = `<select data-skey="${esc(s.key)}"><option value="YES" ${v === "YES" ? "selected" : ""}>YES</option><option value="NO" ${v === "NO" ? "selected" : ""}>NO</option></select>`;
+        } else if (s.key === "Template Selection Mode") {
+          ctrl = `<select data-skey="${esc(s.key)}"><option value="AUTO" ${s.value === "AUTO" ? "selected" : ""}>AUTO</option><option value="FIXED" ${s.value === "FIXED" ? "selected" : ""}>FIXED</option></select>`;
+        } else if (s.secret) {
+          ctrl = `<input type="password" data-skey="${esc(s.key)}" placeholder="${s.hasValue ? "Saved — leave blank to keep" : "16-character App Password"}" />`;
+        } else {
+          ctrl = `<input type="text" data-skey="${esc(s.key)}" value="${esc(s.value)}" />`;
+        }
+        return `<div><label class="field-label">${esc(s.key)}</label>${ctrl}<div class="field-hint">${esc(s.description)}</div></div>`;
+      };
+
+      const sections = SETTING_GROUPS.map(g => {
+        const items = g.keys.map(k => byKey[k]).filter(Boolean);
+        return `<div class="settings-section">
+          <div><h3 class="settings-title">${esc(g.title)}</h3><p class="settings-desc">${esc(g.desc)}</p></div>
+          <div class="settings-fields">${items.map(renderField).join("")}</div>
+        </div>`;
+      });
+
+      const extras = (STATE.data.settings || []).filter(s => !usedKeys.has(s.key));
+      if (extras.length) {
+        sections.push(`<div class="settings-section">
+          <div><h3 class="settings-title">Custom Settings</h3><p class="settings-desc">Additional saved keys.</p></div>
+          <div class="settings-fields">${extras.map(renderField).join("")}</div>
+        </div>`);
+      }
+      document.getElementById("settingsContainer").innerHTML = sections.join("");
+    }
+
+    async function saveSettings() {
+      const entries = [];
+      document.querySelectorAll("[data-skey]").forEach(el => entries.push({ key: el.dataset.skey, value: el.value }));
+      try {
+        await api("/api/settings", { method: "POST", body: JSON.stringify({ entries }) });
+        showToast("Settings saved.");
+        loadBootstrap();
+      } catch (err) { showToast(err.message, "err"); }
+    }
+
+    // Preview Slide-over Drawer
+    async function openPreview(id) {
+      STATE.previewContactId = id;
+      try {
+        const r = await api(`/api/contacts/${id}/preview`);
+        document.getElementById("previewMeta").textContent = `${r.templateProfile} · ${r.templateId} · Resume: ${r.resumeType}`;
+        document.getElementById("previewTo").textContent = r.to;
+        document.getElementById("previewSubject").textContent = r.subject;
+        document.getElementById("previewAttachment").innerHTML = r.resume.error
+          ? `<span style="color:var(--red);">${esc(r.resume.error)}</span>`
+          : `<a class="pdf-link" style="margin:0;" href="/uploads/${encodeURIComponent(r.resume.storedName)}" target="_blank">${esc(r.resume.fileName)}</a> <span class="cell-sub">(${esc(r.resume.source)})</span>`;
+        document.getElementById("previewBody").textContent = r.plainBody;
+
+        const w = document.getElementById("previewWarnings");
+        if (r.warnings.length) {
+          w.style.display = "block";
+          w.innerHTML = r.warnings.map(x => `• ${esc(x)}`).join("<br/>");
+        } else {
+          w.style.display = "none";
+        }
+        document.getElementById("btnPreviewSend").textContent = STATE.data.status.dryRun ? "Run Dry Run" : "Send Email";
+        document.getElementById("previewDrawer").classList.add("open");
+      } catch (err) { showToast(err.message, "err"); }
+    }
+
+    function closePreview() { document.getElementById("previewDrawer").classList.remove("open"); }
+    function sendFromPreview() { const id = STATE.previewContactId; closePreview(); if (id) sendContact(id); }
+
+    async function sendContact(id) {
+      if (!STATE.data.status.dryRun && !confirm(`Send a real Gmail message to contact #${id}?`)) return;
+      try {
+        const res = await api(`/api/contacts/${id}/send`, { method: "POST", body: JSON.stringify({ stage: "INITIAL" }) });
+        showToast(res.message);
+        loadBootstrap();
+      } catch (err) { showToast(err.message, "err"); }
+    }
+
+    async function runBatchSend() {
+      try {
+        const res = await api("/api/send/batch", { method: "POST" });
+        showToast(res.message);
+        loadBootstrap();
+      } catch (err) { showToast(err.message, "err"); }
+    }
+
+    async function runFollowUps() {
+      try {
+        const res = await api("/api/followups/run", { method: "POST" });
+        showToast(res.message);
+        loadBootstrap();
+      } catch (err) { showToast(err.message, "err"); }
+    }
+
+    async function postAction(url, msg) {
+      try {
+        const res = await api(url, { method: "POST" });
+        showToast(res.message || msg);
+        loadBootstrap();
+      } catch (err) { showToast(err.message, "err"); }
+    }
+
+    function renderLogs() {
+      const f = STATE.logFilter;
+      const list = (STATE.data.logs || []).filter(l => f === "ALL" || l.result === f);
+      const wrap = document.getElementById("logsWrap");
+      if (!list.length) {
+        wrap.innerHTML = `<div class="empty"><div class="empty-title">No log entries</div><p>Actions like imports, uploads, previews, and sends will appear here.</p></div>`;
+        return;
+      }
+      wrap.innerHTML = `<table>
+        <thead><tr><th>Time</th><th>Action</th><th>Company / Role</th><th>Email</th><th>Result</th><th>Details</th></tr></thead>
+        <tbody>
+        ${list.map(l => {
+          const dot = l.result === "SENT" || l.result === "OK" ? "green" : (l.result === "FAILED" ? "red" : "amber");
+          const cls = l.result === "SENT" || l.result === "OK" ? "sent" : (l.result === "FAILED" ? "failed" : "warn");
+          return `<tr>
+            <td class="cell-sub" style="white-space:nowrap;font-variant-numeric:tabular-nums;">${esc(new Date(l.timestamp).toLocaleString())}</td>
+            <td class="cell-main" style="font-size:12px;">${esc(l.action)}</td>
+            <td>${esc(l.company || "—")}${l.role ? `<div class="cell-sub">${esc(l.role)}</div>` : ""}</td>
+            <td class="cell-sub">${esc(l.email || "—")}</td>
+            <td><span class="tag ${cls}"><span class="dot ${dot}"></span>${esc(l.result)}</span></td>
+            <td class="cell-sub">${esc(l.error || l.details)}</td>
+          </tr>`;
+        }).join("")}
+        </tbody>
+      </table>`;
+    }
+
+    loadBootstrap();
+  </script>
+</body>
+</html>
