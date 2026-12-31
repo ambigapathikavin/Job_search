@@ -668,6 +668,32 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { ok: true, added, skipped, details });
     }
 
+    // Delete all contacts (optional ?status=NOT_SENT|FAILED|SENT)
+    if (method === "DELETE" && pathname === "/api/contacts") {
+      const statusFilter = String(urlObj.searchParams.get("status") || "").trim().toUpperCase();
+      const db = loadDb();
+      const before = db.contacts.length;
+      if (!statusFilter || statusFilter === "ALL") {
+        db.contacts = [];
+        db.retryTimestamps = {};
+        db.nextContactId = 1;
+      } else {
+        db.contacts = db.contacts.filter((c) => {
+          const st = String(c.emailStatus || "").toUpperCase();
+          if (statusFilter === "NOT_SENT") return st === "SENT" || st === "FAILED";
+          return st !== statusFilter;
+        });
+      }
+      const deleted = before - db.contacts.length;
+      addLog(db, {
+        action: "DELETE_ALL_CONTACTS",
+        result: "OK",
+        details: `Deleted ${deleted} contact(s)` + (statusFilter && statusFilter !== "ALL" ? ` (filter: ${statusFilter})` : "")
+      });
+      saveDb(db);
+      return sendJson(res, 200, { ok: true, deleted, remaining: db.contacts.length });
+    }
+
     // Update or delete a single contact
     const contactMatch = pathname.match(/^\/api\/contacts\/(\d+)$/);
     if (contactMatch) {

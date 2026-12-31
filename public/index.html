@@ -893,9 +893,12 @@
                 <button class="seg-btn" data-filter="FAILED">Failed <span id="fcFailed">0</span></button>
                 <button class="seg-btn" data-filter="REPLIED">Replied <span id="fcReplied">0</span></button>
               </div>
-              <div class="search-box">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
-                <input type="text" id="searchInput" placeholder="Search contacts... (/)" oninput="renderContacts()" />
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <div class="search-box">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+                  <input type="text" id="searchInput" placeholder="Search contacts... (/)" oninput="renderContacts()" />
+                </div>
+                <button class="btn btn-sm btn-danger" onclick="deleteAllContacts()">Delete All</button>
               </div>
             </div>
             <div class="table-wrap" id="contactsWrap"></div>
@@ -1027,10 +1030,11 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
               <div style="font-weight:600; font-size:14px;">Maintenance &amp; Safety</div>
               <div class="field-hint" style="margin-top:2px;">Reset internal retry queues or today's local send counter without affecting Google's actual limits.</div>
             </div>
-            <div style="display:flex; gap:8px;">
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
               <button class="btn btn-sm" onclick="postAction('/api/scheduler/run', 'Scheduler tick finished.')">Run Scheduler Now</button>
               <button class="btn btn-sm" onclick="postAction('/api/actions/reset-retries', 'Retry timers cleared.')">Reset Retry Timers</button>
               <button class="btn btn-sm btn-danger" onclick="if(confirm('Reset internal daily send counter and circuit breaker?')) postAction('/api/actions/reset-quota', 'Quota counter reset.')">Reset Quota Breaker</button>
+              <button class="btn btn-sm btn-danger" onclick="deleteAllContacts()">Delete All Contacts</button>
             </div>
           </div>
 
@@ -1379,11 +1383,7 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
       try {
         await api(`/api/contacts/${id}`, { method: "PATCH", body: JSON.stringify(patch) });
         showToast("Saved changes.");
-        if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js").catch(() => {});
-    }
-
-    loadBootstrap();
+        loadBootstrap();
       } catch (err) { showToast(err.message, "err"); }
     }
 
@@ -1392,11 +1392,18 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
       try {
         await api(`/api/contacts/${id}`, { method: "DELETE" });
         showToast("Contact deleted.");
-        if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js").catch(() => {});
+        loadBootstrap();
+      } catch (err) { showToast(err.message, "err"); }
     }
 
-    loadBootstrap();
+    async function deleteAllContacts() {
+      const total = STATE.data && STATE.data.contacts ? STATE.data.contacts.length : 0;
+      if (!total) return showToast("No contacts to delete.");
+      if (!confirm(`Delete all ${total} contacts? This cannot be undone.`)) return;
+      try {
+        const res = await api("/api/contacts", { method: "DELETE" });
+        showToast(`Deleted ${res.deleted} contact(s).`);
+        loadBootstrap();
       } catch (err) { showToast(err.message, "err"); }
     }
 
@@ -1582,11 +1589,7 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
             body: JSON.stringify({ fileName: file.name, base64Data: reader.result, target, contactId })
           });
           showToast(`Uploaded ${res.resume.originalName}.`);
-          if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js").catch(() => {});
-    }
-
-    loadBootstrap();
+          loadBootstrap();
         } catch (err) { showToast(err.message, "err"); }
       };
       reader.readAsDataURL(file);
@@ -1646,11 +1649,7 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
           body: JSON.stringify({ subject: document.getElementById("tplSubj").value, initialBody: document.getElementById("tplBody").value })
         });
         showToast("Template saved.");
-        if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js").catch(() => {});
-    }
-
-    loadBootstrap();
+        loadBootstrap();
       } catch (err) { showToast(err.message, "err"); }
     }
 
@@ -1700,11 +1699,7 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
       try {
         await api("/api/settings", { method: "POST", body: JSON.stringify({ entries }) });
         showToast("Settings saved.");
-        if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js").catch(() => {});
-    }
-
-    loadBootstrap();
+        loadBootstrap();
       } catch (err) { showToast(err.message, "err"); }
     }
 
@@ -1744,11 +1739,7 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
       try {
         const res = await api(`/api/contacts/${id}/send`, { method: "POST", body: JSON.stringify({ stage: "INITIAL" }) });
         showToast(res.message);
-        if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js").catch(() => {});
-    }
-
-    loadBootstrap();
+        loadBootstrap();
       } catch (err) { showToast(err.message, "err"); }
     }
 
@@ -1756,11 +1747,7 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
       try {
         const res = await api("/api/send/batch", { method: "POST" });
         showToast(res.message);
-        if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js").catch(() => {});
-    }
-
-    loadBootstrap();
+        loadBootstrap();
       } catch (err) { showToast(err.message, "err"); }
     }
 
@@ -1768,11 +1755,7 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
       try {
         const res = await api("/api/followups/run", { method: "POST" });
         showToast(res.message);
-        if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js").catch(() => {});
-    }
-
-    loadBootstrap();
+        loadBootstrap();
       } catch (err) { showToast(err.message, "err"); }
     }
 
@@ -1785,11 +1768,7 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
       try {
         const res = await api(url, { method: "POST" });
         showToast(res.message || msg);
-        if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js").catch(() => {});
-    }
-
-    loadBootstrap();
+        loadBootstrap();
       } catch (err) { showToast(err.message, "err"); }
     }
 
@@ -1823,7 +1802,6 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js").catch(() => {});
     }
-
     loadBootstrap();
   </script>
 </body>
