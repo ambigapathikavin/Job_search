@@ -1072,7 +1072,7 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
           <div class="email-meta-row"><span class="email-meta-k">Subject</span><span id="previewSubject" style="font-weight:600;"></span></div>
           <div class="email-meta-row"><span class="email-meta-k">Resume</span><span id="previewAttachment"></span></div>
         </div>
-        <div id="previewBody" class="email-paper"></div>
+        <iframe id="previewFrame" sandbox="allow-popups allow-popups-to-escape-sandbox" style="width:100%;min-height:360px;border:1px solid var(--border);border-radius:var(--radius);background:#fff;"></iframe>
       </div>
       <div class="drawer-foot">
         <button class="btn" onclick="closePreview()">Cancel</button>
@@ -1719,7 +1719,8 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
         document.getElementById("previewAttachment").innerHTML = r.resume.error
           ? `<span style="color:var(--red);">${esc(r.resume.error)}</span>`
           : `<a class="pdf-link" style="margin:0;" href="/uploads/${encodeURIComponent(r.resume.storedName)}" target="_blank">${esc(r.resume.fileName)}</a> <span class="cell-sub">(${esc(r.resume.source)})</span>`;
-        document.getElementById("previewBody").textContent = r.plainBody;
+        const frame = document.getElementById("previewFrame");
+        frame.srcdoc = `<!DOCTYPE html><html><head><meta charset="utf-8"><base target="_blank"></head><body style="margin:18px 20px;background:#fff;">${r.htmlBody || ""}</body></html>`;
 
         const w = document.getElementById("previewWarnings");
         if (r.warnings.length) {

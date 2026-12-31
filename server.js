@@ -749,6 +749,7 @@ const server = http.createServer(async (req, res) => {
         templateProfile: rendered.templateProfile,
         subject: rendered.subject,
         plainBody: rendered.plainBody,
+        htmlBody: rendered.htmlBody,
         warnings
       });
     }
