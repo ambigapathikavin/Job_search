@@ -302,7 +302,7 @@
     .btn svg { width: 14px; height: 14px; }
 
     /* Inputs */
-    input[type="text"], input[type="email"], input[type="url"], input[type="password"], input[type="number"], select, textarea {
+    input[type="text"], input[type="email"], input[type="url"], input[type="password"], input[type="number"], input[type="datetime-local"], select, textarea {
       width: 100%;
       padding: 7px 10px;
       border: 1px solid var(--border);
@@ -312,6 +312,9 @@
       font: inherit;
       font-size: 13px;
       transition: border-color 0.12s ease, box-shadow 0.12s ease;
+    }
+    input[type="text"], input[type="email"], input[type="url"], input[type="password"], input[type="number"], input[type="datetime-local"], select {
+      height: 36px;
     }
     input:focus, select:focus, textarea:focus {
       outline: none;
@@ -445,7 +448,8 @@
     .cell-sub { font-size: 12px; color: var(--ink-muted); margin-top: 1px; }
     .cell-select {
       width: auto;
-      min-width: 128px;
+      min-width: 96px;
+      max-width: 148px;
       height: 28px;
       padding: 2px 7px;
       font-size: 12px;
@@ -723,8 +727,8 @@
       z-index: 60;
       background: var(--surface);
       border-top: 1px solid var(--border);
-      padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
-      grid-template-columns: repeat(5, 1fr);
+      padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+      grid-template-columns: repeat(6, 1fr);
       gap: 2px;
     }
     .mobile-tab {
@@ -756,6 +760,7 @@
       .content { padding: 14px 14px 92px; }
       .dry-strip { padding: 7px 14px; font-size: 12px; }
       .metrics { grid-template-columns: repeat(2, 1fr); }
+      .metrics .metric:last-child { grid-column: 1 / -1; display: flex; align-items: baseline; justify-content: space-between; }
       .settings-section { grid-template-columns: 1fr; gap: 12px; }
       .tpl-layout { grid-template-columns: 1fr; }
       .tpl-list { border-right: 0; border-bottom: 1px solid var(--border); }
@@ -929,9 +934,9 @@
               <div>
                 <label class="field-label">Column format</label>
                 <select id="pasteMode" onchange="toggleSharedBox(); parseBulkPaste();">
-                  <option value="SIMPLE">Company, Role, Name, Type, Email, Job URL, Resume Type</option>
-                  <option value="SHEET_FULL">Full Job Contacts Sheet (A–S)</option>
-                  <option value="EMAILS_ONLY">Contacts only (Name, Type, Email — uses shared job)</option>
+                  <option value="SIMPLE">Simple (7 columns)</option>
+                  <option value="SHEET_FULL">Full Sheet (A–S)</option>
+                  <option value="EMAILS_ONLY">Contacts only (shared job)</option>
                 </select>
               </div>
               <div>
@@ -1136,6 +1141,10 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
     <button class="mobile-tab" data-mview="resumes" onclick="switchView('resumes')">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
       <span>Resumes</span>
+    </button>
+    <button class="mobile-tab" data-mview="templates" onclick="switchView('templates')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+      <span>Templates</span>
     </button>
     <button class="mobile-tab" data-mview="settings" onclick="switchView('settings')">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
@@ -1887,7 +1896,7 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
             <td class="cell-sub" style="white-space:nowrap;font-variant-numeric:tabular-nums;">${esc(new Date(l.timestamp).toLocaleString())}</td>
             <td class="cell-main" style="font-size:12px;">${esc(l.action)}</td>
             <td>${esc(l.company || "—")}${l.role ? `<div class="cell-sub">${esc(l.role)}</div>` : ""}</td>
-            <td class="cell-sub">${esc(l.email || "—")}</td>
+            <td class="cell-sub" style="white-space:nowrap;">${esc(l.email || "—")}</td>
             <td><span class="tag ${cls}"><span class="dot ${dot}"></span>${esc(l.result)}</span></td>
             <td class="cell-sub">${esc(l.error || l.details)}</td>
           </tr>`;

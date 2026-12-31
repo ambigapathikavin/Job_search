@@ -769,7 +769,7 @@ const server = http.createServer(async (req, res) => {
         to: normalizeEmail(c.email),
         company: c.company,
         role: c.role,
-        resumeType: c.resumeType || "BLANK (LEGACY)",
+        resumeType: c.resumeType || "Default",
         resume,
         templateId: rendered.templateId,
         templateProfile: rendered.templateProfile,
