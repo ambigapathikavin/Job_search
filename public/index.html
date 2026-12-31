@@ -1059,6 +1059,45 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
   <!-- Hidden file input for per-row custom PDF -->
   <input type="file" id="rowPdfInput" accept="application/pdf,.pdf" style="display:none;" onchange="handleRowPdf(this)" />
 
+  <!-- EDIT CONTACT SLIDE-OVER DRAWER -->
+  <div id="editDrawer" class="drawer-backdrop" onclick="if(event.target===this) closeEdit()">
+    <div class="drawer">
+      <div class="drawer-head">
+        <div>
+          <div style="font-weight:600; font-size:15px;">Edit Contact</div>
+          <div id="editMeta" class="field-hint" style="margin-top:2px;"></div>
+        </div>
+        <button class="btn btn-ghost btn-sm" onclick="closeEdit()">Close (Esc)</button>
+      </div>
+      <div class="drawer-body">
+        <div class="form-grid" style="grid-template-columns:1fr 1fr;">
+          <div><label class="field-label">Company *</label><input id="edCompany" type="text" /></div>
+          <div><label class="field-label">Role *</label><input id="edRole" type="text" /></div>
+          <div><label class="field-label">Contact Name</label><input id="edName" type="text" /></div>
+          <div><label class="field-label">Contact Type *</label><select id="edType"></select></div>
+          <div><label class="field-label">Email *</label><input id="edEmail" type="email" /></div>
+          <div><label class="field-label">Job URL</label><input id="edUrl" type="url" /></div>
+          <div><label class="field-label">Template Profile</label><select id="edProfile"></select></div>
+          <div><label class="field-label">Resume Type</label><select id="edResumeType"></select></div>
+          <div><label class="field-label">Queue for Send?</label><select id="edSend"><option value="No">No — review first</option><option value="Yes">Yes — ready to send</option></select></div>
+          <div><label class="field-label">Reply Status</label><select id="edReply"><option value="">(Blank)</option><option value="No Reply">No Reply</option><option value="REPLIED">REPLIED</option></select></div>
+        </div>
+        <div style="margin-top:14px;">
+          <label class="field-label">Schedule Send Time (optional)</label>
+          <input id="edScheduledAt" type="datetime-local" />
+        </div>
+        <div style="margin-top:14px;">
+          <label class="field-label">Notes</label>
+          <textarea id="edNotes" rows="3" placeholder="Optional context"></textarea>
+        </div>
+      </div>
+      <div class="drawer-foot">
+        <button class="btn" onclick="closeEdit()">Cancel</button>
+        <button class="btn btn-primary" onclick="saveEditedContact()">Save Changes</button>
+      </div>
+    </div>
+  </div>
+
   <!-- PREVIEW SLIDE-OVER DRAWER -->
   <div id="previewDrawer" class="drawer-backdrop" onclick="if(event.target===this) closePreview()">
     <div class="drawer">
@@ -1119,7 +1158,8 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
       selectedTplId: null,
       parsedBulkRows: [],
       pendingContactId: null,
-      previewContactId: null
+      previewContactId: null,
+      editContactId: null
     };
 
     const PAGE_META = {
@@ -1210,7 +1250,7 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
     });
 
     document.addEventListener("keydown", e => {
-      if (e.key === "Escape") closePreview();
+      if (e.key === "Escape") { closePreview(); closeEdit(); }
       if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) {
         e.preventDefault();
         switchView("pipeline");
@@ -1289,10 +1329,13 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
 
     function renderDropdowns() {
       fillSelect("addType", STATE.data.contactTypes, false);
+      fillSelect("edType", STATE.data.contactTypes, false);
       fillSelect("sharedContactType", STATE.data.contactTypes, false);
       fillSelect("addProfile", STATE.data.profiles, false);
+      fillSelect("edProfile", STATE.data.profiles, false);
       fillSelect("bulkDefProfile", STATE.data.profiles, false);
       fillSelect("addResumeType", STATE.data.resumeTypes, true, "Legacy fallback (default)");
+      fillSelect("edResumeType", STATE.data.resumeTypes, true, "Legacy fallback (default)");
       fillSelect("bulkDefResumeType", STATE.data.resumeTypes, true, "Legacy fallback (default)");
     }
 
@@ -1365,6 +1408,7 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
             </td>
             <td>
               <div class="row-actions">
+                <button class="btn btn-sm" onclick="openEdit(${c.id})">Edit</button>
                 <button class="btn btn-sm" onclick="openPreview(${c.id})">Preview</button>
                 <button class="btn btn-sm btn-primary" ${isSent ? "disabled" : ""} onclick="sendContact(${c.id})">${STATE.data.status.dryRun ? "Dry Run" : "Send"}</button>
                 ${isSent && c.replyStatus !== "REPLIED" ? `<button class="btn btn-sm" title="Mark Replied" onclick="patchContact(${c.id}, {replyStatus: 'REPLIED'})">Replied</button>` : ""}
@@ -1377,6 +1421,59 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
         }).join("")}
         </tbody>
       </table>`;
+    }
+
+    function openEdit(id) {
+      const c = (STATE.data.contacts || []).find(x => x.id === id);
+      if (!c) return;
+      STATE.editContactId = id;
+      document.getElementById("editMeta").textContent = `Contact #${id} · Status: ${c.emailStatus || "NOT SENT"}`;
+      document.getElementById("edCompany").value = c.company || "";
+      document.getElementById("edRole").value = c.role || "";
+      document.getElementById("edName").value = c.contactName || "";
+      document.getElementById("edType").value = c.contactType || STATE.data.contactTypes[0];
+      document.getElementById("edEmail").value = c.email || "";
+      document.getElementById("edUrl").value = c.jobUrl || "";
+      document.getElementById("edProfile").value = c.templateProfile || "AUTO";
+      document.getElementById("edResumeType").value = c.resumeType || "";
+      document.getElementById("edSend").value = String(c.send || "No").toUpperCase() === "YES" ? "Yes" : "No";
+      document.getElementById("edReply").value = c.replyStatus || "";
+      document.getElementById("edScheduledAt").value = c.scheduledAt || "";
+      document.getElementById("edNotes").value = c.notes || "";
+      document.getElementById("editDrawer").classList.add("open");
+    }
+
+    function closeEdit() {
+      document.getElementById("editDrawer").classList.remove("open");
+      STATE.editContactId = null;
+    }
+
+    async function saveEditedContact() {
+      const id = STATE.editContactId;
+      if (!id) return;
+      const patch = {
+        company: document.getElementById("edCompany").value.trim(),
+        role: document.getElementById("edRole").value.trim(),
+        contactName: document.getElementById("edName").value.trim(),
+        contactType: document.getElementById("edType").value,
+        email: document.getElementById("edEmail").value.trim(),
+        jobUrl: document.getElementById("edUrl").value.trim(),
+        templateProfile: document.getElementById("edProfile").value,
+        resumeType: document.getElementById("edResumeType").value,
+        send: document.getElementById("edSend").value,
+        replyStatus: document.getElementById("edReply").value,
+        scheduledAt: document.getElementById("edScheduledAt").value,
+        notes: document.getElementById("edNotes").value.trim()
+      };
+      if (!patch.company || !patch.role || !patch.email) {
+        return showToast("Company, Role, and Email are required.", "err");
+      }
+      try {
+        await api(`/api/contacts/${id}`, { method: "PATCH", body: JSON.stringify(patch) });
+        closeEdit();
+        showToast(`Saved contact #${id}.`);
+        loadBootstrap();
+      } catch (err) { showToast(err.message, "err"); }
     }
 
     async function patchContact(id, patch) {
