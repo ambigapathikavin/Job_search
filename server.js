@@ -948,6 +948,58 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { ok: true, added, skipped, details });
     }
 
+    // One-click full JSON backup download (contacts, templates, resumes metadata, settings without secrets)
+    if (method === "GET" && pathname === "/api/backup.json") {
+      const db = loadDb();
+      const backup = {
+        exportedAt: new Date().toISOString(),
+        contacts: db.contacts,
+        templates: db.templates,
+        resumes: db.resumes,
+        settings: getSafeSettings(db),
+        logs: db.logs
+      };
+      const filename = `referral-studio-backup-${todayKey(db)}.json`;
+      res.writeHead(200, {
+        "Content-Type": "application/json; charset=utf-8",
+        "Content-Disposition": `attachment; filename="${filename}"`,
+        "Cache-Control": "no-store"
+      });
+      return res.end(JSON.stringify(backup, null, 2));
+    }
+
+    // Multi-select bulk actions (queue, unqueue, set resumeType, set templateProfile, delete)
+    if (method === "POST" && pathname === "/api/contacts/bulk-action") {
+      const body = await readJsonBody(req);
+      const ids = Array.isArray(body.ids) ? body.ids.map(Number).filter(Number.isFinite) : [];
+      const action = String(body.action || "").trim().toUpperCase();
+      if (!ids.length) return sendJson(res, 400, { ok: false, error: "No contacts selected." });
+      const idSet = new Set(ids);
+      const db = loadDb();
+      let affected = 0;
+
+      if (action === "DELETE") {
+        const before = db.contacts.length;
+        db.contacts = db.contacts.filter((c) => !idSet.has(c.id));
+        affected = before - db.contacts.length;
+      } else {
+        for (const c of db.contacts) {
+          if (!idSet.has(c.id)) continue;
+          if (action === "QUEUE") c.send = "Yes";
+          else if (action === "UNQUEUE") c.send = "No";
+          else if (action === "SET_RESUME") c.resumeType = normalizeResumeType(body.value);
+          else if (action === "SET_TEMPLATE") c.templateProfile = String(body.value || "AUTO").trim() || "AUTO";
+          else if (action === "SET_STAGE") c.outcomeStage = String(body.value || "").trim();
+          else return sendJson(res, 400, { ok: false, error: "Unknown bulk action: " + action });
+          affected++;
+        }
+      }
+
+      addLog(db, { action: "BULK_" + action, result: "OK", details: `Updated ${affected} selected contact(s)` });
+      saveDb(db);
+      return sendJson(res, 200, { ok: true, affected });
+    }
+
     // One-click CSV export for backup & Excel / Power BI analysis
     if (method === "GET" && pathname === "/api/contacts/export.csv") {
       const db = loadDb();
@@ -1043,6 +1095,7 @@ const server = http.createServer(async (req, res) => {
         if (body.templateProfile !== undefined) c.templateProfile = String(body.templateProfile).trim() || "AUTO";
         if (body.resumeType !== undefined) c.resumeType = normalizeResumeType(body.resumeType);
         if (body.scheduledAt !== undefined) c.scheduledAt = String(body.scheduledAt).trim();
+        if (body.outcomeStage !== undefined) c.outcomeStage = String(body.outcomeStage).trim();
         if (body.replyStatus !== undefined) {
           c.replyStatus = String(body.replyStatus).trim();
           if (c.replyStatus.toUpperCase() === "REPLIED" && !c.repliedAt) c.repliedAt = new Date().toISOString();

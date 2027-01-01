@@ -582,6 +582,59 @@
     }
     .cell-select:hover { border-color: var(--border-strong); background: var(--surface); }
     .cell-select:focus { border-color: var(--indigo); background: var(--surface); }
+    /* Bulk Action Bar */
+    .bulk-bar {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 9px 14px;
+      background: #18181b;
+      color: #fff;
+      font-size: 12.5px;
+      animation: viewIn 0.14s ease-out;
+    }
+    .bulk-bar.show { display: flex; }
+    .bulk-bar select {
+      width: auto;
+      height: 28px;
+      padding: 2px 6px;
+      font-size: 12px;
+      background: #27272a;
+      color: #fff;
+      border-color: #3f3f46;
+    }
+    .bulk-bar .btn {
+      background: #27272a;
+      border-color: #3f3f46;
+      color: #fff;
+      box-shadow: none;
+    }
+    .bulk-bar .btn:hover { background: #3f3f46; }
+    .bulk-bar .btn-danger-solid { background: var(--red); border-color: var(--red); }
+
+    /* Mobile Contact Cards (replaces horizontal scroll table on phones) */
+    .mobile-cards { display: none; padding: 10px 12px; gap: 10px; flex-direction: column; }
+    .m-card {
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 13px;
+      background: var(--surface);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .m-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .m-card-actions { display: flex; gap: 6px; flex-wrap: wrap; padding-top: 6px; border-top: 1px solid #f4f4f5; }
+    .m-card-actions .btn { flex: 1; }
+
+    @media (max-width: 900px) {
+      .desktop-table { display: none; }
+      .mobile-cards { display: flex; }
+    }
+
+    /* Pagination */
     .pager {
       display: flex;
       align-items: center;
@@ -1417,6 +1470,29 @@
                 <button class="btn btn-sm btn-danger" onclick="deleteAllContacts()">Delete All</button>
               </div>
             </div>
+            <div id="bulkBar" class="bulk-bar">
+              <span><strong id="bulkCount">0</strong> selected</span>
+              <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+                <button class="btn btn-sm" onclick="runBulkAction('QUEUE')">Queue</button>
+                <button class="btn btn-sm" onclick="runBulkAction('UNQUEUE')">Unqueue</button>
+                <select onchange="if(this.value){runBulkAction('SET_RESUME', this.value); this.value='';}">
+                  <option value="">Set Resume...</option>
+                  <option value="DATA ANALYST">DATA ANALYST</option>
+                  <option value="DATA SCIENTIST">DATA SCIENTIST</option>
+                  <option value="CUSTOM">CUSTOM</option>
+                  <option value="">Default</option>
+                </select>
+                <select onchange="if(this.value){runBulkAction('SET_STAGE', this.value); this.value='';}">
+                  <option value="">Set Outcome...</option>
+                  <option value="Referred">Referred</option>
+                  <option value="Interview">Interview</option>
+                  <option value="Offer">Offer</option>
+                  <option value="Rejected">Rejected</option>
+                </select>
+                <button class="btn btn-sm btn-danger-solid" onclick="runBulkAction('DELETE')">Delete</button>
+                <button class="btn btn-sm" onclick="clearSelection()">Clear</button>
+              </div>
+            </div>
             <div class="table-wrap" id="contactsWrap"></div>
           </div>
         </section>
@@ -1553,6 +1629,7 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
               <button class="btn btn-sm" onclick="postAction('/api/scheduler/run', 'Scheduler tick finished.')">Run Scheduler Now</button>
+              <a class="btn btn-sm" href="/api/backup.json" style="text-decoration:none;">Backup JSON</a>
               <button class="btn btn-sm" onclick="postAction('/api/actions/reset-retries', 'Retry timers cleared.')">Reset Retry Timers</button>
               <button class="btn btn-sm btn-danger" onclick="if(confirm('Reset internal daily send counter and circuit breaker?')) postAction('/api/actions/reset-quota', 'Quota counter reset.')">Reset Quota Breaker</button>
               <span class="log-divider"></span>
@@ -1661,9 +1738,21 @@ Thank you for your time and consideration.
           <div><label class="field-label">Queue for Send?</label><select id="edSend"><option value="No">No — review first</option><option value="Yes">Yes — ready to send</option></select></div>
           <div><label class="field-label">Reply Status</label><select id="edReply"><option value="">(Blank)</option><option value="No Reply">No Reply</option><option value="REPLIED">REPLIED</option></select></div>
         </div>
-        <div style="margin-top:14px;">
-          <label class="field-label">Schedule Send Time (optional)</label>
-          <input id="edScheduledAt" type="datetime-local" />
+        <div class="form-grid" style="grid-template-columns:1fr 1fr;margin-top:14px;">
+          <div>
+            <label class="field-label">Outcome Stage</label>
+            <select id="edOutcome">
+              <option value="">None</option>
+              <option value="Referred">Referred</option>
+              <option value="Interview">Interview</option>
+              <option value="Offer">Offer</option>
+              <option value="Rejected">Rejected</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-label">Schedule Send Time (optional)</label>
+            <input id="edScheduledAt" type="datetime-local" />
+          </div>
         </div>
         <div style="margin-top:14px;">
           <label class="field-label">Notes</label>
@@ -1778,7 +1867,8 @@ Thank you for your time and consideration.
       parsedBulkRows: [],
       pendingContactId: null,
       previewContactId: null,
-      editContactId: null
+      editContactId: null,
+      selectedIds: new Set()
     };
 
     const PAGE_META = {
@@ -2237,8 +2327,14 @@ Thank you for your time and consideration.
       if (STATE.page > totalPages) STATE.page = totalPages;
       const pageItems = list.slice((STATE.page - 1) * PAGE_SIZE, STATE.page * PAGE_SIZE);
 
-      wrap.innerHTML = `<table>
+      const stageTag = c => c.outcomeStage
+        ? ` <span class="tag" style="border-color:#c7d2fe;background:#eef2ff;color:#3730a3;">${esc(c.outcomeStage)}</span>`
+        : "";
+      const allChecked = pageItems.length > 0 && pageItems.every(c => STATE.selectedIds.has(c.id));
+
+      wrap.innerHTML = `<table class="desktop-table">
         <thead><tr>
+          <th style="width:32px;"><input type="checkbox" ${allChecked ? "checked" : ""} onchange="toggleSelectAllPage(this.checked, [${pageItems.map(c => c.id).join(",")}])" aria-label="Select page" /></th>
           <th>Company &amp; Role</th>
           <th>Contact</th>
           <th>Template</th>
@@ -2252,12 +2348,14 @@ Thank you for your time and consideration.
           const rtOpts = `<option value="" ${!c.resumeType ? "selected" : ""}>Default</option>` +
             STATE.data.resumeTypes.map(t => `<option value="${esc(t)}" ${c.resumeType === t ? "selected" : ""}>${esc(t)}</option>`).join("");
           const isSent = c.emailStatus === "SENT";
+          const checked = STATE.selectedIds.has(c.id);
           const stTag = isSent
             ? `<span class="tag sent"><span class="dot green"></span>Sent</span>`
             : c.emailStatus === "FAILED"
               ? `<span class="tag failed"><span class="dot red"></span>Failed</span>`
               : `<span class="tag"><span class="dot zinc"></span>Not sent</span>`;
           return `<tr>
+            <td><input type="checkbox" ${checked ? "checked" : ""} onchange="toggleSelectOne(${c.id}, this.checked)" aria-label="Select contact ${c.id}" /></td>
             <td>
               <div class="cell-main">${esc(c.company)}</div>
               <div class="cell-sub">${esc(c.role)}</div>
@@ -2279,6 +2377,7 @@ Thank you for your time and consideration.
             <td>
               ${stTag}
               ${c.replyStatus === "REPLIED" ? ` <span class="tag replied"><span class="dot indigo"></span>Replied</span>` : ""}
+              ${stageTag(c)}
               ${c.scheduledAt && !isSent ? `<div class="cell-sub">Due: ${esc(new Date(c.scheduledAt).toLocaleString())}</div>` : ""}
             </td>
             <td>
@@ -2296,6 +2395,31 @@ Thank you for your time and consideration.
         }).join("")}
         </tbody>
       </table>
+      <div class="mobile-cards">
+        ${pageItems.map(c => {
+          const isSent = c.emailStatus === "SENT";
+          const stTag = isSent
+            ? `<span class="tag sent"><span class="dot green"></span>Sent</span>`
+            : c.emailStatus === "FAILED"
+              ? `<span class="tag failed"><span class="dot red"></span>Failed</span>`
+              : `<span class="tag"><span class="dot zinc"></span>Not sent</span>`;
+          return `<div class="m-card">
+            <div class="m-card-head">
+              <div>
+                <div class="cell-main">${esc(c.company)}</div>
+                <div class="cell-sub">${esc(c.role)}</div>
+              </div>
+              <div>${stTag}${stageTag(c)}</div>
+            </div>
+            <div class="cell-sub">${esc(c.contactName || "—")} · ${esc(c.contactType)}<br/>${esc(c.email)}</div>
+            <div class="m-card-actions">
+              <button class="btn btn-sm" onclick="openEdit(${c.id})">Edit</button>
+              <button class="btn btn-sm" onclick="openPreview(${c.id})">Preview</button>
+              <button class="btn btn-sm btn-primary" ${isSent ? "disabled" : ""} onclick="sendContact(${c.id})">${STATE.data.status.dryRun ? "Dry Run" : "Send"}</button>
+            </div>
+          </div>`;
+        }).join("")}
+      </div>
       ${totalPages > 1 ? `<div class="pager">
         <span>Showing ${(STATE.page - 1) * PAGE_SIZE + 1}–${Math.min(list.length, STATE.page * PAGE_SIZE)} of ${list.length} contacts</span>
         <div style="display:flex;gap:6px;align-items:center;">
@@ -2304,6 +2428,44 @@ Thank you for your time and consideration.
           <button class="btn btn-sm" ${STATE.page >= totalPages ? "disabled" : ""} onclick="STATE.page++; renderContacts();">Next</button>
         </div>
       </div>` : ""}`;
+      updateBulkBar();
+    }
+
+    function updateBulkBar() {
+      const count = STATE.selectedIds.size;
+      document.getElementById("bulkCount").textContent = count;
+      document.getElementById("bulkBar").classList.toggle("show", count > 0);
+    }
+
+    function toggleSelectOne(id, checked) {
+      if (checked) STATE.selectedIds.add(id);
+      else STATE.selectedIds.delete(id);
+      updateBulkBar();
+    }
+
+    function toggleSelectAllPage(checked, ids) {
+      ids.forEach(id => checked ? STATE.selectedIds.add(id) : STATE.selectedIds.delete(id));
+      renderContacts();
+    }
+
+    function clearSelection() {
+      STATE.selectedIds.clear();
+      renderContacts();
+    }
+
+    async function runBulkAction(action, value) {
+      const ids = Array.from(STATE.selectedIds);
+      if (!ids.length) return;
+      if (action === "DELETE" && !confirm(`Delete ${ids.length} selected contact(s)?`)) return;
+      try {
+        const res = await api("/api/contacts/bulk-action", {
+          method: "POST",
+          body: JSON.stringify({ ids, action, value })
+        });
+        STATE.selectedIds.clear();
+        showToast(`Updated ${res.affected} contact(s).`);
+        loadBootstrap();
+      } catch (err) { showToast(err.message, "err"); }
     }
 
     function openEdit(id) {
@@ -2321,6 +2483,7 @@ Thank you for your time and consideration.
       document.getElementById("edResumeType").value = c.resumeType || "";
       document.getElementById("edSend").value = String(c.send || "No").toUpperCase() === "YES" ? "Yes" : "No";
       document.getElementById("edReply").value = c.replyStatus || "";
+      document.getElementById("edOutcome").value = c.outcomeStage || "";
       document.getElementById("edScheduledAt").value = c.scheduledAt || "";
       document.getElementById("edNotes").value = c.notes || "";
       document.getElementById("editDrawer").classList.add("open");
@@ -2345,6 +2508,7 @@ Thank you for your time and consideration.
         resumeType: document.getElementById("edResumeType").value,
         send: document.getElementById("edSend").value,
         replyStatus: document.getElementById("edReply").value,
+        outcomeStage: document.getElementById("edOutcome").value,
         scheduledAt: document.getElementById("edScheduledAt").value,
         notes: document.getElementById("edNotes").value.trim()
       };
