@@ -37,6 +37,7 @@ const {
   todayKey
 } = require("./lib/store");
 const { sendSmtpEmail, verifySmtpConnection } = require("./lib/smtp");
+const { sendBrevoEmail, verifyBrevoApiKey } = require("./lib/brevo");
 const { checkGmailReplies } = require("./lib/imap");
 
 const PORT = Number(process.env.PORT || 3000);
@@ -319,7 +320,10 @@ function buildBootstrap(db, currentUser = null) {
   const maxFollowUps = Math.min(2, Math.max(1, Math.floor(getSettingNum(db, "Max Follow-ups Per Run", 2))));
   const fu1Days = getSettingNum(db, "Follow-up 1 Days", 7);
   const fu2Days = getSettingNum(db, "Follow-up 2 Days", 3);
-  const smtpConfigured = Boolean(getSetting(db, "SMTP User", "") && getSetting(db, "SMTP App Password", ""));
+  const provider = getSetting(db, "Email Provider", "SMTP").trim().toUpperCase();
+  const brevoReady = Boolean(getSetting(db, "Brevo API Key", ""));
+  const smtpReady = Boolean(getSetting(db, "SMTP User", "") && getSetting(db, "SMTP App Password", ""));
+  const smtpConfigured = provider === "BREVO" ? brevoReady : (smtpReady || brevoReady);
 
   const now = Date.now();
   let sent = 0, notSent = 0, failed = 0, replied = 0, queued = 0, followUpsDue = 0;
@@ -481,6 +485,9 @@ async function processSendOne(contactId, stage = "INITIAL", options = {}) {
       return { ok: false, error: `Daily send budget reached (${quota.used} / ${quota.budget}).` };
     }
 
+    const provider = getSetting(db, "Email Provider", "SMTP").trim().toUpperCase();
+    const brevoKey = getSetting(db, "Brevo API Key", "");
+    const useBrevo = provider === "BREVO" || (!getSetting(db, "SMTP App Password", "") && Boolean(brevoKey));
     const smtpUser = getSetting(db, "SMTP User", "") || getSetting(db, "My Email", "");
     const smtpPass = getSetting(db, "SMTP App Password", "");
     const smtpHost = getSetting(db, "SMTP Host", "smtp.gmail.com");
@@ -496,21 +503,34 @@ async function processSendOne(contactId, stage = "INITIAL", options = {}) {
     }
 
     try {
-      const result = await sendSmtpEmail({
-        host: smtpHost,
-        port: smtpPort,
-        user: smtpUser,
-        pass: smtpPass,
-        fromName,
-        fromEmail,
-        toEmail: validation.email,
-        subject: rendered.subject,
-        plainBody: rendered.plainBody,
-        htmlBody: rendered.htmlBody,
-        attachment,
-        inReplyTo: !isInitial ? contact.messageId : undefined,
-        references: !isInitial ? contact.messageId : undefined
-      });
+      const result = useBrevo
+        ? await sendBrevoEmail({
+            apiKey: brevoKey,
+            fromName,
+            fromEmail,
+            toEmail: validation.email,
+            subject: rendered.subject,
+            plainBody: rendered.plainBody,
+            htmlBody: rendered.htmlBody,
+            attachment,
+            inReplyTo: !isInitial ? contact.messageId : undefined,
+            references: !isInitial ? contact.messageId : undefined
+          })
+        : await sendSmtpEmail({
+            host: smtpHost,
+            port: smtpPort,
+            user: smtpUser,
+            pass: smtpPass,
+            fromName,
+            fromEmail,
+            toEmail: validation.email,
+            subject: rendered.subject,
+            plainBody: rendered.plainBody,
+            htmlBody: rendered.htmlBody,
+            attachment,
+            inReplyTo: !isInitial ? contact.messageId : undefined,
+            references: !isInitial ? contact.messageId : undefined
+          });
 
       // Reload fresh DB immediately before persisting so concurrent edits are never lost
       const freshDb = loadDb();
@@ -1286,10 +1306,26 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { ok: true, target, resume: meta });
     }
 
-    // Live Gmail SMTP connection tester (does NOT send an email)
+    // Live Email connection tester (Brevo HTTPS API or Gmail SMTP — does NOT send an email)
     if (method === "POST" && pathname === "/api/smtp/test") {
       const body = await readJsonBody(req);
       const db = loadDb();
+      const provider = String(body.provider || getSetting(db, "Email Provider", "SMTP")).trim().toUpperCase();
+      if (provider === "BREVO") {
+        const apiKey = body.brevoApiKey && body.brevoApiKey !== "••••••••"
+          ? String(body.brevoApiKey).trim()
+          : getSetting(db, "Brevo API Key", "");
+        try {
+          const info = await verifyBrevoApiKey(apiKey);
+          addLog(db, { action: "BREVO_TEST", result: "OK", details: `Connected to Brevo API (${info.email || "verified"}, plan: ${info.plan})` });
+          saveDb(db);
+          return sendJson(res, 200, { ok: true, message: `Connected to Brevo HTTPS API (${info.email || "verified"}, plan: ${info.plan})! Ready to send from Render.` });
+        } catch (err) {
+          addLog(db, { action: "BREVO_TEST", result: "FAILED", error: err.message });
+          saveDb(db);
+          return sendJson(res, 400, { ok: false, error: err.message });
+        }
+      }
       const host = String(body.host || getSetting(db, "SMTP Host", "smtp.gmail.com")).trim();
       const port = Number(body.port || getSettingNum(db, "SMTP Port", 465));
       const user = String(body.user || getSetting(db, "SMTP User", "") || getSetting(db, "My Email", "")).trim();

@@ -2039,8 +2039,8 @@ Thank you for your time and consideration.
       {
         id: "smtp",
         title: "Email & SMTP",
-        desc: "Connect Gmail using a 16-character Google App Password (encrypted at rest).",
-        keys: ["SMTP Host", "SMTP Port", "SMTP User", "SMTP App Password"]
+        desc: "Use Brevo HTTPS API (recommended on Render Free — bypasses blocked port 465) or Gmail SMTP (local PC).",
+        keys: ["Email Provider", "Brevo API Key", "SMTP Host", "SMTP Port", "SMTP User", "SMTP App Password"]
       },
       {
         id: "schedule",
@@ -3161,6 +3161,8 @@ Thank you for your time and consideration.
         const res = await api("/api/smtp/test", {
           method: "POST",
           body: JSON.stringify({
+            provider: getVal("Email Provider"),
+            brevoApiKey: getVal("Brevo API Key"),
             host: getVal("SMTP Host"),
             port: getVal("SMTP Port"),
             user: getVal("SMTP User"),
@@ -3202,10 +3204,20 @@ Thank you for your time and consideration.
           ctrl = `<select data-skey="${esc(s.key)}" onchange="markSettingsDirty(this)">${tzs.map(t => `<option value="${esc(t)}" ${s.value === t ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>`;
         } else if (s.key === "Scheduler Interval Minutes") {
           ctrl = `<select data-skey="${esc(s.key)}" onchange="markSettingsDirty(this)">${["1", "5", "10", "15", "30"].map(t => `<option value="${t}" ${String(s.value) === t ? "selected" : ""}>Every ${t} min</option>`).join("")}</select>`;
+        } else if (s.key === "Email Provider") {
+          const pv = String(s.value || "BREVO").toUpperCase();
+          ctrl = `<select data-skey="${esc(s.key)}" onchange="markSettingsDirty(this)">
+            <option value="BREVO" ${pv === "BREVO" ? "selected" : ""}>Brevo HTTPS API (Render Free — Port 443)</option>
+            <option value="SMTP" ${pv === "SMTP" ? "selected" : ""}>Gmail SMTP (Local PC — Port 465)</option>
+          </select>`;
         } else if (s.key === "Template Selection Mode") {
           ctrl = `<select data-skey="${esc(s.key)}" onchange="markSettingsDirty(this)"><option value="AUTO" ${s.value === "AUTO" ? "selected" : ""}>AUTO (detect domain)</option><option value="FIXED" ${s.value === "FIXED" ? "selected" : ""}>FIXED (always default)</option></select>`;
         } else if (s.secret) {
-          const ph = s.key === "Gemini API Key" ? "AIza... (optional free Gemini key)" : "16-character App Password";
+          const ph = s.key === "Gemini API Key"
+            ? "AIza... (optional free Gemini key)"
+            : s.key === "Brevo API Key"
+              ? "xkeysib-... (free from app.brevo.com)"
+              : "16-character App Password";
           ctrl = `<input type="password" data-skey="${esc(s.key)}" placeholder="${s.hasValue ? "Saved — leave blank to keep" : ph}" oninput="markSettingsDirty(this)" />`;
         } else {
           ctrl = `<input type="text" data-skey="${esc(s.key)}" value="${esc(s.value)}" oninput="markSettingsDirty(this)" />`;
