@@ -1155,17 +1155,17 @@
         <div class="meter-track">
           <div id="sideBudgetBar" class="meter-fill" style="width:0%;"></div>
         </div>
-        <div class="sidebar-meta">
+        <div class="sidebar-meta" style="white-space:nowrap;">
           <span id="sideWindow">Window —</span>
           <span id="sideSched">Auto: Off</span>
         </div>
-        <div style="margin-top:6px;display:flex;justify-content:space-between;align-items:center;gap:6px;">
-          <span id="sideNext" style="font-size:10.5px;color:var(--ink-muted);"></span>
-          <span style="display:flex;gap:8px;align-items:center;">
-            <span id="sideUser" style="display:none;font-size:10.5px;color:var(--ink-muted);"></span>
-            <button id="btnSignOut" onclick="signOut()" style="display:none;border:0;background:none;padding:0;color:var(--ink-muted);cursor:pointer;font-size:11px;font-weight:500;">Sign out</button>
-            <button onclick="loadBootstrap()" style="border:0;background:none;padding:0;color:var(--ink-secondary);cursor:pointer;font-size:11px;font-weight:500;">Refresh</button>
-          </span>
+        <div style="margin-top:5px;display:flex;justify-content:space-between;align-items:center;gap:6px;white-space:nowrap;">
+          <span id="sideNext" style="font-size:11px;color:var(--ink-muted);"></span>
+          <button onclick="loadBootstrap()" style="border:0;background:none;padding:0;color:var(--ink-secondary);cursor:pointer;font-size:11px;font-weight:500;white-space:nowrap;">Refresh</button>
+        </div>
+        <div style="margin-top:8px;padding-top:7px;border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:6px;white-space:nowrap;">
+          <span id="sideUser" style="display:none;font-size:11px;font-weight:500;color:var(--ink-secondary);overflow:hidden;text-overflow:ellipsis;"></span>
+          <button id="btnSignOut" onclick="signOut()" style="display:none;border:0;background:none;padding:0;color:var(--ink-muted);cursor:pointer;font-size:11px;font-weight:500;margin-left:auto;white-space:nowrap;">Sign out</button>
         </div>
       </div>
     </aside>
@@ -1267,7 +1267,7 @@
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                 <div class="search-box">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
-                  <input type="text" id="searchInput" placeholder="Search contacts... (/)" oninput="STATE.page=1; renderContacts();" />
+                  <input type="search" id="searchInput" name="contact_search" autocomplete="off" placeholder="Search contacts... (/)" oninput="STATE.page=1; renderContacts();" />
                 </div>
                 <button class="btn btn-sm" onclick="postAction('/api/replies/check', 'Reply check finished.')">Check Replies</button>
                 <a class="btn btn-sm" href="/api/contacts/export.csv" style="text-decoration:none;">Export CSV</a>
