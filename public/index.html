@@ -828,6 +828,70 @@
     .mobile-tab svg { width: 18px; height: 18px; }
     .mobile-tab.active { color: var(--ink); font-weight: 600; background: var(--surface-muted); }
 
+    /* Built-in Assistant Chat */
+    .chat-shell {
+      display: flex;
+      flex-direction: column;
+      height: calc(100vh - 180px);
+      min-height: 460px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-sm);
+      overflow: hidden;
+    }
+    .chat-chips {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+    .chat-messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .chat-msg {
+      max-width: 78%;
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 13px;
+      line-height: 1.55;
+      white-space: pre-wrap;
+      animation: viewIn 0.16s ease-out;
+    }
+    .chat-msg.user {
+      align-self: flex-end;
+      background: var(--accent);
+      color: #fff;
+      border-bottom-right-radius: 3px;
+    }
+    .chat-msg.assistant {
+      align-self: flex-start;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--ink);
+      border-bottom-left-radius: 3px;
+    }
+    .chat-input-bar {
+      display: flex;
+      gap: 8px;
+      padding: 12px 14px;
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+    }
+    .chat-input-bar input { flex: 1; }
+    @media (max-width: 900px) {
+      .chat-shell { height: calc(100vh - 220px); }
+      .chat-msg { max-width: 92%; }
+    }
+
     /* Analytics Dashboard */
     .dash-grid-2 {
       display: grid;
@@ -1056,6 +1120,12 @@
           <span class="nav-item-left">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 8v4l3 3"/><circle cx="12" cy="12" r="9"/></svg>
             Activity Log
+          </span>
+        </button>
+        <button class="nav-item" data-view="chat">
+          <span class="nav-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            Assistant
           </span>
         </button>
       </div>
@@ -1315,6 +1385,28 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
           </div>
         </section>
 
+        <!-- ASSISTANT CHAT VIEW -->
+        <section id="view-chat" class="view">
+          <div class="chat-shell">
+            <div class="chat-chips">
+              <span class="tag"><span id="chatModeDot" class="dot green"></span><span id="chatModeLabel">Smart Local</span></span>
+              <button class="var-chip" type="button" onclick="sendQuickChat('Give me my pipeline summary')">Pipeline summary</button>
+              <button class="var-chip" type="button" onclick="sendQuickChat('Check my setup')">Check my setup</button>
+              <button class="var-chip" type="button" onclick="sendQuickChat('Show my top companies')">Top companies</button>
+              <button class="var-chip" type="button" onclick="sendQuickChat('What is my reply rate and best send hour?')">Reply insights</button>
+              <button class="var-chip" type="button" onclick="sendQuickChat('Check my resumes status')">Resumes</button>
+              <button class="var-chip" type="button" onclick="sendQuickChat('How do I bulk paste from Google Sheets?')">Help: Bulk paste</button>
+            </div>
+            <div class="chat-messages" id="chatMessages">
+              <div class="chat-msg assistant">Hi! I'm your <strong>Referral Studio Assistant</strong>. Ask me anything about your contacts, companies, resumes, templates, daily limits, scheduler, reply rate, or setup — and add a free <strong>Gemini API Key</strong> in <strong>Settings → AI Assistant</strong> for open-ended AI answers too.</div>
+            </div>
+            <form class="chat-input-bar" onsubmit="submitChat(event)">
+              <input id="chatInput" type="text" placeholder="Ask about your pipeline, a company, settings, templates..." autocomplete="off" />
+              <button type="submit" class="btn btn-primary" id="chatSendBtn">Send</button>
+            </form>
+          </div>
+        </section>
+
         <!-- LOGS VIEW -->
         <section id="view-logs" class="view">
           <div class="panel panel-pad" style="margin-bottom:16px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px;">
@@ -1522,6 +1614,7 @@ Thank you for your time and consideration.
 
     const PAGE_META = {
       dashboard: ["Analytics Dashboard", "Live outreach funnel, conversion rates, activity trends, and targeting insights."],
+      chat: ["Assistant", "Ask anything about your contacts, setup, resumes, limits, templates, or analytics."],
       pipeline: ["Pipeline", "Review contacts, assign resumes, preview, and send safely."],
       import: ["Add & Bulk Import", "Paste rows directly from Google Sheets or add a contact one by one."],
       resumes: ["Resumes", "Upload PDFs for Data Analyst, Data Scientist, and Default fallback."],
@@ -1555,6 +1648,11 @@ Thank you for your time and consideration.
         title: "Follow-ups & Templates",
         desc: "Timing rules and default template selection behavior.",
         keys: ["Send Follow-up 1", "Send Follow-up 2", "Follow-up 1 Days", "Follow-up 2 Days", "Template Selection Mode", "Default Template Profile"]
+      },
+      {
+        title: "AI Assistant (Optional)",
+        desc: "Add a free Gemini API key for open-ended AI replies inside the Assistant tab.",
+        keys: ["Gemini API Key"]
       }
     ];
 
@@ -2587,6 +2685,57 @@ Thank you for your time and consideration.
         showToast(res.message);
         loadBootstrap();
       } catch (err) { showToast(err.message, "err"); }
+    }
+
+    // Built-in Assistant Chat
+    STATE.chatHistory = [];
+
+    function formatChatText(raw) {
+      return esc(raw)
+        .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+        .replace(/`([^`]+)`/g, '<code style="background:#e4e4e7;padding:1px 4px;border-radius:4px;font-size:12px;">$1</code>');
+    }
+
+    function appendChatMsg(role, text) {
+      const box = document.getElementById("chatMessages");
+      const div = document.createElement("div");
+      div.className = "chat-msg " + role;
+      div.innerHTML = role === "user" ? esc(text) : formatChatText(text);
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+      return div;
+    }
+
+    function sendQuickChat(text) {
+      document.getElementById("chatInput").value = text;
+      submitChat({ preventDefault() {} });
+    }
+
+    async function submitChat(e) {
+      e.preventDefault();
+      const inp = document.getElementById("chatInput");
+      const btn = document.getElementById("chatSendBtn");
+      const text = inp.value.trim();
+      if (!text) return;
+      inp.value = "";
+      appendChatMsg("user", text);
+      STATE.chatHistory.push({ role: "user", text });
+      btn.disabled = true;
+      const pending = appendChatMsg("assistant", "Thinking...");
+      try {
+        const res = await api("/api/chat", {
+          method: "POST",
+          body: JSON.stringify({ message: text, history: STATE.chatHistory.slice(-6) })
+        });
+        pending.innerHTML = formatChatText(res.reply || "No response.");
+        STATE.chatHistory.push({ role: "assistant", text: res.reply || "" });
+        document.getElementById("chatModeLabel").textContent = res.mode === "gemini" ? "Gemini AI" : "Smart Local";
+      } catch (err) {
+        pending.textContent = "Error: " + err.message;
+      } finally {
+        btn.disabled = false;
+        inp.focus();
+      }
     }
 
     async function signOut() {

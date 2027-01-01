@@ -574,6 +574,130 @@ async function processSendOne(contactId, stage = "INITIAL") {
   }
 }
 
+function answerLocalQuestion(db, question) {
+  const q = String(question || "").trim().toLowerCase();
+  const boot = buildBootstrap(db);
+  const st = boot.status;
+  const c = st.counts;
+  const contacts = db.contacts || [];
+  const ri = boot.replyInsights || {};
+  const tz = getSetting(db, "Timezone", "Asia/Kolkata");
+  const startH = getSettingNum(db, "Send Window Start Hour", 10);
+  const endH = getSettingNum(db, "Send Window End Hour", 17);
+  const folders = [...new Set((db.templates || []).map((t) => t.profile || "General"))];
+
+  // Check if user asks about a specific company in their pipeline
+  const companyMatch = contacts.find((x) => {
+    const co = String(x.company || "").trim().toLowerCase();
+    return co.length >= 3 && q.includes(co);
+  });
+  if (companyMatch && !/summary|overview|how many total/.test(q)) {
+    const coLower = companyMatch.company.toLowerCase();
+    const rows = contacts.filter((x) => String(x.company || "").trim().toLowerCase() === coLower);
+    const list = rows.slice(0, 8).map((r) =>
+      `• ${r.contactName || "—"} (${r.contactType}) — ${r.email} · ${r.emailStatus}${r.replyStatus === "REPLIED" ? " · REPLIED" : ""}`
+    ).join("\n");
+    return `Found **${rows.length}** contact(s) at **${companyMatch.company}**:\n${list}${rows.length > 8 ? `\n…and ${rows.length - 8} more.` : ""}`;
+  }
+
+  if (/fail|error|bounce|retry/.test(q)) {
+    const failed = contacts.filter((x) => x.emailStatus === "FAILED");
+    if (!failed.length) return "You currently have **0 failed emails**. Everything looks clean!";
+    const list = failed.slice(0, 8).map((f) => `• ${f.company} — ${f.email}`).join("\n");
+    return `You have **${failed.length}** failed contact(s):\n${list}\n\nGo to **Activity Log** to see error details or click **Reset Retry Timers**.`;
+  }
+
+  if (/replied|reply rate|response|best (time|hour)/.test(q)) {
+    const rate = c.sent ? ((c.replied / c.sent) * 100).toFixed(1) : "0.0";
+    const avg = ri.avgResponseHours !== null && ri.avgResponseHours !== undefined
+      ? (ri.avgResponseHours >= 24 ? `${(ri.avgResponseHours / 24).toFixed(1)} days` : `${ri.avgResponseHours} hrs`)
+      : "waiting for replies";
+    const best = ri.bestHour ? `${ri.bestHour.label} (${ri.bestHour.rate}% reply rate)` : "not enough sent data yet";
+    return `**Reply Performance**\n• Replied: **${c.replied}** of **${c.sent}** sent (**${rate}%**)\n• Avg Response Time: **${avg}**\n• Best Send Hour: **${best}**\n\nTip: Click **Check Replies** in Pipeline (or enable **Auto Reply Check Enabled**) to detect Gmail replies automatically via IMAP.`;
+  }
+
+  if (/top compan|most contact|target compan/.test(q)) {
+    const counts = {};
+    contacts.forEach((x) => {
+      const k = String(x.company || "").trim();
+      if (k) counts[k] = (counts[k] || 0) + 1;
+    });
+    const top = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 8);
+    if (!top.length) return "Your pipeline is empty — add or bulk-import contacts first.";
+    return `**Top Target Companies**\n` + top.map(([name, n]) => `• **${name}**: ${n} contact${n === 1 ? "" : "s"}`).join("\n");
+  }
+
+  if (/resume|pdf|upload|analyst|scientist/.test(q)) {
+    const r = db.resumes || {};
+    const line = (label, meta) => `• **${label}:** ${meta ? `Ready (${meta.originalName})` : "Missing — upload in Resumes tab"}`;
+    return `**Resume Library Status**\n${line("Data Analyst", r.DATA_ANALYST)}\n${line("Data Scientist", r.DATA_SCIENTIST)}\n${line("Default Fallback", r.DEFAULT)}\n\nSet each contact's **Resume Type** to \`DATA ANALYST\`, \`DATA SCIENTIST\`, \`CUSTOM\`, or leave blank to use Default.`;
+  }
+
+  if (/template|folder|follow[- ]?up/.test(q)) {
+    return `**Templates & Follow-ups**\n• Folders: **${folders.join(", ")}** (${(db.templates || []).length} templates total)\n• Follow-up 1: after **${getSettingNum(db, "Follow-up 1 Days", 7)} days**\n• Follow-up 2: after **${getSettingNum(db, "Follow-up 2 Days", 3)} days** after FU1\n• Due right now: **${c.followUpsDue}** follow-up(s)\n\nOpen **Templates** → **+ New Folder / Template** to create custom folders or edit Initial / Follow-up 1 / Follow-up 2 copy.`;
+  }
+
+  if (/smtp|app password|gmail|setup|check my setup|config|setting/.test(q)) {
+    return `**Setup Checklist**\n• Mode: **${st.dryRun ? "Dry Run (safe test)" : "Live Send"}**\n• Gmail SMTP: **${st.smtpConfigured ? "Configured & Ready" : "Not set yet"}**\n• Scheduler: **${st.scheduler.enabled ? `ON (every ${st.scheduler.intervalMinutes} min)` : "OFF"}**\n• Send Window: **${startH}:00–${endH}:00 ${tz}** (${st.withinWindow ? "Open now" : "Closed now"})\n• Storage: **${st.storageMode === "supabase" ? "Supabase Cloud DB (persistent)" : "Local JSON"}**\n\nTo get a Gmail App Password: Google Account → Security → **2-Step Verification ON** → **App passwords** → create for *Referral Studio*.`;
+  }
+
+  if (/bulk|paste|csv|excel|sheet|import|how to add/.test(q)) {
+    return `**How to Add Contacts**\n• **One contact:** Click **+ Add Contact** in the Pipeline top bar.\n• **Bulk from Sheets/Excel:** Open **Add & Bulk Import → Bulk Paste (Sheets / CSV)**, pick your column format (\`Simple\`, \`Full Sheet A–S\`, or \`Contacts only\`), paste rows, check green **Valid** tags, and click **Import**.\n• **Backup:** Click **Export CSV** in Pipeline anytime to download all contacts.`;
+  }
+
+  if (/budget|limit|quota|cap|window|schedule|when|time/.test(q)) {
+    return `**Limits & Schedule**\n• Daily Budget: **${st.quota.used} / ${st.quota.budget}** used today (${st.quota.blocked ? "BLOCKED by circuit breaker" : "OK"})\n• Per-run caps: **${st.maxInitial} initial**, **${st.maxFollowUps} follow-ups**\n• Send Window: **${startH}:00–${endH}:00 ${tz}** (${st.withinWindow ? "currently OPEN" : "currently CLOSED"})\n• Scheduler: **${st.scheduler.enabled ? `ON (${st.scheduler.intervalMinutes}m)` : "OFF"}**\n• Gmail's own limit: ~**500 emails/24h** (personal \`@gmail.com\`) or **2,000/24h** (Google Workspace).`;
+  }
+
+  if (/summary|status|pipeline|how many|count|due|today|overview/.test(q) || q.length < 18) {
+    const sentPct = c.total ? ((c.sent / c.total) * 100).toFixed(1) : "0.0";
+    return `**Live Pipeline Summary**\n• Total Contacts: **${c.total}**\n• Queued (ready to send): **${c.queued}**\n• Sent: **${c.sent}** (${sentPct}%)\n• Not Sent: **${c.notSent}**\n• Failed: **${c.failed}**\n• Replied: **${c.replied}**\n• Follow-ups Due: **${c.followUpsDue}**\n• Daily Budget: **${st.quota.used} / ${st.quota.budget}**\n• Mode: **${st.dryRun ? "Dry Run" : "Live Send"}** · Window: **${st.withinWindow ? "Open" : "Closed"} (${tz})**\n\nAsk me about any **company**, **failed sends**, **resumes**, **templates**, **reply rate**, **limits**, or **how-to steps**!`;
+  }
+
+  return `I answered using your live local app data. Here's your quick snapshot:\n• **${c.total}** total contacts · **${c.queued}** queued · **${c.sent}** sent · **${c.replied}** replied · **${c.followUpsDue}** follow-ups due\n• Budget: **${st.quota.used}/${st.quota.budget}** · SMTP: **${st.smtpConfigured ? "Ready" : "Not set"}** · Mode: **${st.dryRun ? "Dry Run" : "Live Send"}**\n\nFor open-ended AI answers (like writing custom emails or interview prep), add a free **Gemini API Key** in **Settings → AI Assistant**.`;
+}
+
+async function askGeminiAssistant(apiKey, db, question, history = []) {
+  const boot = buildBootstrap(db);
+  const st = boot.status;
+  const c = st.counts;
+  const folders = [...new Set((db.templates || []).map((t) => t.profile || "General"))];
+  const systemPrompt = [
+    "You are the built-in assistant for Referral Studio, a personal job referral outreach web app.",
+    "Be concise, practical, and honest. Never fabricate data.",
+    `Live workspace snapshot: total=${c.total}, queued=${c.queued}, sent=${c.sent}, notSent=${c.notSent}, failed=${c.failed}, replied=${c.replied}, followUpsDue=${c.followUpsDue}, dailyBudget=${st.quota.used}/${st.quota.budget}, dryRun=${st.dryRun}, smtpConfigured=${st.smtpConfigured}, schedulerEnabled=${st.scheduler.enabled}, intervalMin=${st.scheduler.intervalMinutes}, withinSendWindow=${st.withinWindow}, timezone=${getSetting(db, "Timezone", "Asia/Kolkata")}, storageMode=${st.storageMode}, templateFolders=[${folders.join(", ")}], resumesReady={DA:${Boolean(db.resumes.DATA_ANALYST)},DS:${Boolean(db.resumes.DATA_SCIENTIST)},Default:${Boolean(db.resumes.DEFAULT)}}.`
+  ].join("\n");
+
+  const contents = [];
+  for (const h of (history || []).slice(-6)) {
+    contents.push({
+      role: h.role === "assistant" ? "model" : "user",
+      parts: [{ text: String(h.text || "").slice(0, 1500) }]
+    });
+  }
+  contents.push({ role: "user", parts: [{ text: String(question || "").slice(0, 2000) }] });
+
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: systemPrompt }] },
+      contents,
+      generationConfig: { temperature: 0.4, maxOutputTokens: 600 }
+    })
+  });
+  if (!res.ok) {
+    throw new Error(`Gemini API error (${res.status})`);
+  }
+  const data = await res.json();
+  const text = data && data.candidates && data.candidates[0] &&
+    data.candidates[0].content && data.candidates[0].content.parts &&
+    data.candidates[0].content.parts.map((p) => p.text || "").join("").trim();
+  if (!text) throw new Error("Empty response from Gemini API.");
+  return text;
+}
+
 const server = http.createServer(async (req, res) => {
   const urlObj = new URL(req.url, `http://127.0.0.1:${PORT}`);
   const pathname = urlObj.pathname;
@@ -678,6 +802,25 @@ const server = http.createServer(async (req, res) => {
         "Content-Disposition": `inline; filename="${safeName}"`
       });
       return res.end(buf);
+    }
+
+    // Built-in Referral Studio Chatbot (answers live app questions locally or via optional Gemini API)
+    if (method === "POST" && pathname === "/api/chat") {
+      const body = await readJsonBody(req);
+      const question = String(body.message || "").trim();
+      if (!question) return sendJson(res, 400, { ok: false, error: "Please enter a question." });
+      const db = loadDb();
+      const apiKey = getSetting(db, "Gemini API Key", "");
+      if (apiKey) {
+        try {
+          const reply = await askGeminiAssistant(apiKey, db, question, body.history);
+          return sendJson(res, 200, { ok: true, mode: "gemini", reply });
+        } catch (err) {
+          const fallback = answerLocalQuestion(db, question);
+          return sendJson(res, 200, { ok: true, mode: "local", reply: fallback + `\n\n*(Gemini unavailable: ${err.message})*` });
+        }
+      }
+      return sendJson(res, 200, { ok: true, mode: "local", reply: answerLocalQuestion(db, question) });
     }
 
     // Bootstrap
