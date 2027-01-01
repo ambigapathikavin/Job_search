@@ -795,6 +795,141 @@
     .settings-desc { color: var(--ink-muted); font-size: 12.5px; margin: 0; }
     .settings-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
 
+    /* Professional Tabbed Settings Workspace */
+    .set-layout {
+      display: grid;
+      grid-template-columns: 220px minmax(0, 1fr);
+      gap: 20px;
+      align-items: start;
+    }
+    .set-nav {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      position: sticky;
+      top: 16px;
+    }
+    .set-nav-btn {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 8px 11px;
+      border: 1px solid transparent;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--ink-secondary);
+      font: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      text-align: left;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.12s ease, color 0.12s ease;
+    }
+    .set-nav-btn:hover { background: var(--surface-muted); color: var(--ink); }
+    .set-nav-btn.active {
+      background: var(--surface);
+      color: var(--ink);
+      font-weight: 600;
+      border-color: var(--border);
+      box-shadow: var(--shadow-sm);
+    }
+    .set-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-sm);
+      overflow: hidden;
+    }
+    .set-card-head {
+      padding: 18px 22px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .set-card-title { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+    .set-card-desc { margin: 3px 0 0; font-size: 12.5px; color: var(--ink-muted); }
+    .set-card-body { padding: 20px 22px; display: grid; gap: 16px; }
+    .set-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .set-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 12px 14px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: var(--bg);
+    }
+    .set-row-label { font-size: 13px; font-weight: 500; color: var(--ink); }
+    .set-row-desc { font-size: 11.5px; color: var(--ink-muted); margin-top: 2px; }
+    input[type="time"] {
+      width: 100%;
+      height: 36px;
+      padding: 6px 10px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: var(--surface);
+      color: var(--ink);
+      font: inherit;
+      font-size: 13px;
+    }
+    input[type="time"]:focus { outline: none; border-color: var(--indigo); box-shadow: 0 0 0 3px var(--indigo-soft); }
+    .switch-select {
+      width: 84px !important;
+      flex-shrink: 0;
+      height: 32px !important;
+      font-weight: 600;
+      font-size: 12px;
+    }
+    .sig-preview {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 14px 16px;
+      background: #fff;
+      font-family: Arial, sans-serif;
+      font-size: 13.5px;
+      line-height: 1.55;
+      color: #111;
+    }
+    .sig-preview a { color: #1155cc; text-decoration: underline; }
+    .smtp-banner {
+      display: none;
+      padding: 10px 13px;
+      border-radius: var(--radius-sm);
+      font-size: 12.5px;
+      font-weight: 500;
+    }
+    .smtp-banner.ok { display: block; background: var(--green-soft); border: 1px solid #bbf7d0; color: #166534; }
+    .smtp-banner.err { display: block; background: var(--red-soft); border: 1px solid #fecaca; color: #991b1b; }
+    .save-bar {
+      position: sticky;
+      bottom: 14px;
+      margin-top: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 11px 16px;
+      border-radius: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      box-shadow: 0 10px 28px rgba(9, 9, 11, 0.09);
+      z-index: 20;
+    }
+    @media (max-width: 900px) {
+      .set-layout { grid-template-columns: 1fr; gap: 12px; }
+      .set-nav { flex-direction: row; overflow-x: auto; position: static; padding-bottom: 4px; scrollbar-width: none; }
+      .set-nav::-webkit-scrollbar { display: none; }
+      .set-nav-btn { width: auto; flex-shrink: 0; }
+      .set-grid-2 { grid-template-columns: 1fr; }
+      .save-bar { bottom: 72px; }
+    }
+
     /* Templates Split View */
     .tpl-layout {
       display: grid;
@@ -1611,12 +1746,25 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
 
         <!-- SETTINGS VIEW -->
         <section id="view-settings" class="view">
-          <div style="display:flex; justify-content:flex-end; margin-bottom:12px;">
-            <button class="btn btn-primary" onclick="saveSettings()">Save Settings</button>
-          </div>
-          <div class="panel panel-pad" id="settingsContainer"></div>
-          <div style="display:flex; justify-content:flex-end; margin-top:16px;">
-            <button class="btn btn-primary" onclick="saveSettings()">Save Settings</button>
+          <div class="set-layout">
+            <nav class="set-nav" id="settingsNav">
+              <button class="set-nav-btn active" data-stab="sender" onclick="setSettingsTab('sender')">Sender &amp; Signature</button>
+              <button class="set-nav-btn" data-stab="smtp" onclick="setSettingsTab('smtp')">Email &amp; SMTP</button>
+              <button class="set-nav-btn" data-stab="schedule" onclick="setSettingsTab('schedule')">Schedule &amp; Window</button>
+              <button class="set-nav-btn" data-stab="safety" onclick="setSettingsTab('safety')">Safety &amp; Limits</button>
+              <button class="set-nav-btn" data-stab="followups" onclick="setSettingsTab('followups')">Follow-ups &amp; Templates</button>
+              <button class="set-nav-btn" data-stab="app" onclick="setSettingsTab('app')">App &amp; AI</button>
+            </nav>
+            <div>
+              <div id="settingsContainer"></div>
+              <div class="save-bar">
+                <span id="settingsDirtyLabel" class="muted" style="font-size:12.5px;">All changes saved</span>
+                <div style="display:flex;gap:8px;">
+                  <button class="btn btn-sm" onclick="discardSettings()">Reset</button>
+                  <button class="btn btn-primary btn-sm" onclick="saveSettings()">Save Settings</button>
+                </div>
+              </div>
+            </div>
           </div>
         </section>
 
@@ -1883,38 +2031,48 @@ Thank you for your time and consideration.
 
     const SETTING_GROUPS = [
       {
-        title: "Sender Identity",
-        desc: "Used in email headers and your plain-text signature.",
+        id: "sender",
+        title: "Sender & Signature",
+        desc: "Identity shown in email headers and your clickable HTML signature.",
         keys: ["My Name", "My Email", "Phone", "LinkedIn URL", "Portfolio URL", "GitHub URL"]
       },
       {
-        title: "Gmail SMTP",
-        desc: "Use a 16-character Google App Password. Credentials stay local in data/db.json.",
+        id: "smtp",
+        title: "Email & SMTP",
+        desc: "Connect Gmail using a 16-character Google App Password (encrypted at rest).",
         keys: ["SMTP Host", "SMTP Port", "SMTP User", "SMTP App Password"]
       },
       {
-        title: "Automatic Scheduler",
-        desc: "Sends queued emails, checks Gmail replies via IMAP, and sends due follow-ups automatically.",
-        keys: ["Scheduler Enabled", "Scheduler Interval Minutes", "Auto Reply Check Enabled"]
+        id: "schedule",
+        title: "Schedule & Send Window",
+        desc: "Control exact daily sending hours (editable HH:MM), timezone, and automatic background runs.",
+        keys: ["Send Window Enabled", "Send Window Start Time", "Send Window End Time", "Timezone", "Allow Manual Send Outside Window", "Scheduler Enabled", "Scheduler Interval Minutes", "Auto Reply Check Enabled"]
       },
       {
+        id: "safety",
         title: "Safety & Sending Limits",
-        desc: "Protect your Gmail account from accidental sends and rate limits.",
-        keys: ["Dry Run", "Send Initial Emails", "Daily Gmail Send Budget", "Max Initial Emails Per Run", "Max Follow-ups Per Run", "Company Cooldown Days", "Blocked Recipient Emails", "Retry Failed Emails", "Retry Delay Hours", "Timezone", "Send Window Enabled", "Send Window Start Hour", "Send Window End Hour"]
+        desc: "Protect your Gmail deliverability with daily budgets, caps, cooldowns, and retries.",
+        keys: ["Dry Run", "Send Initial Emails", "Daily Gmail Send Budget", "Max Initial Emails Per Run", "Max Follow-ups Per Run", "Company Cooldown Days", "Blocked Recipient Emails", "Retry Failed Emails", "Retry Delay Hours"]
       },
       {
+        id: "followups",
         title: "Follow-ups & Templates",
-        desc: "Timing rules and default template selection behavior.",
+        desc: "Timing rules and default template profile selection.",
         keys: ["Send Follow-up 1", "Send Follow-up 2", "Follow-up 1 Days", "Follow-up 2 Days", "Template Selection Mode", "Default Template Profile"]
       },
       {
-        title: "AI Assistant (Optional)",
-        desc: "Add a free Gemini API key for open-ended AI replies inside the Assistant tab.",
+        id: "app",
+        title: "App & AI Settings",
+        desc: "Optional Gemini AI key, cloud database status, and data export utilities.",
         keys: ["Gemini API Key"]
       }
     ];
 
-    const YES_NO_KEYS = ["Dry Run", "Send Initial Emails", "Send Follow-up 1", "Send Follow-up 2", "Retry Failed Emails", "Send Window Enabled", "Scheduler Enabled", "Auto Reply Check Enabled"];
+    const YES_NO_KEYS = [
+      "Dry Run", "Send Initial Emails", "Send Follow-up 1", "Send Follow-up 2",
+      "Retry Failed Emails", "Send Window Enabled", "Allow Manual Send Outside Window",
+      "Scheduler Enabled", "Auto Reply Check Enabled"
+    ];
 
     function esc(s) {
       return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -2044,7 +2202,9 @@ Thank you for your time and consideration.
       document.getElementById("sideModeText").textContent = st.dryRun ? "Dry Run" : (st.smtpConfigured ? "Live Send" : "Setup Needed");
       document.getElementById("dryStrip").classList.toggle("show", st.dryRun);
       document.getElementById("sideSmtp").textContent = st.smtpConfigured ? "SMTP ready" : "SMTP unset";
-      document.getElementById("sideWindow").textContent = st.withinWindow ? "Window open" : "Window closed";
+      document.getElementById("sideWindow").textContent = st.withinWindow
+        ? `Open (${st.sendWindow || "10:00–17:00"})`
+        : `Closed (${st.sendWindow || "10:00–17:00"})`;
       const sch = st.scheduler || {};
       document.getElementById("sideSched").textContent = sch.enabled ? `Auto: ${sch.intervalMinutes}m` : "Auto: Off";
       document.getElementById("sideNext").textContent = sch.enabled && sch.nextRunAt
@@ -2929,48 +3089,173 @@ Thank you for your time and consideration.
     }
 
     // Settings
+    // Professional Tabbed Settings
+    STATE.settingsTab = "sender";
+    STATE.settingsDirty = false;
+    STATE.settingsDraft = {};
+
+    function setSettingsTab(tabId) {
+      STATE.settingsTab = tabId;
+      document.querySelectorAll(".set-nav-btn").forEach(b => b.classList.toggle("active", b.dataset.stab === tabId));
+      document.querySelectorAll(".set-card[data-sgroup]").forEach(c => {
+        c.style.display = c.dataset.sgroup === tabId ? "block" : "none";
+      });
+    }
+
+    function markSettingsDirty(el) {
+      if (el && el.dataset && el.dataset.skey) {
+        STATE.settingsDraft[el.dataset.skey] = el.value;
+      }
+      STATE.settingsDirty = true;
+      const lbl = document.getElementById("settingsDirtyLabel");
+      if (lbl) {
+        lbl.textContent = "Unsaved changes";
+        lbl.style.color = "var(--amber)";
+        lbl.style.fontWeight = "600";
+      }
+      updateLiveSigPreview();
+    }
+
+    function updateLiveSigPreview() {
+      const box = document.getElementById("liveSigPreview");
+      if (!box) return;
+      const getVal = key => {
+        const el = document.querySelector(`[data-skey="${key}"]`);
+        return el ? el.value.trim() : "";
+      };
+      const name = getVal("My Name") || "Your Name";
+      const phone = getVal("Phone");
+      const li = getVal("LinkedIn URL");
+      const po = getVal("Portfolio URL");
+      const gh = getVal("GitHub URL");
+      const links = [];
+      if (li) links.push(`<a href="${esc(li)}" target="_blank" rel="noopener">LinkedIn</a>`);
+      if (po) links.push(`<a href="${esc(po)}" target="_blank" rel="noopener">Portfolio</a>`);
+      if (gh) links.push(`<a href="${esc(gh)}" target="_blank" rel="noopener">GitHub</a>`);
+      box.innerHTML =
+        `<div style="margin-bottom:2px;">Best regards,</div>` +
+        `<div style="margin-bottom:2px;"><strong>${esc(name)}</strong></div>` +
+        (phone ? `<div style="margin-bottom:2px;"><a href="tel:${esc(phone.replace(/[^\d+]/g, ""))}">${esc(phone)}</a></div>` : "") +
+        (links.length ? `<div>${links.join(" | ")}</div>` : "");
+    }
+
+    function discardSettings() {
+      STATE.settingsDirty = false;
+      STATE.settingsDraft = {};
+      renderSettings();
+      const lbl = document.getElementById("settingsDirtyLabel");
+      if (lbl) { lbl.textContent = "All changes saved"; lbl.style.color = ""; lbl.style.fontWeight = ""; }
+      showToast("Settings reset to saved values.");
+    }
+
+    async function testSmtpConnection() {
+      const banner = document.getElementById("smtpTestBanner");
+      const btn = document.getElementById("btnTestSmtp");
+      if (banner) { banner.className = "smtp-banner"; banner.textContent = ""; }
+      if (btn) { btn.disabled = true; btn.textContent = "Testing..."; }
+      const getVal = key => {
+        const el = document.querySelector(`[data-skey="${key}"]`);
+        return el ? el.value.trim() : "";
+      };
+      try {
+        const res = await api("/api/smtp/test", {
+          method: "POST",
+          body: JSON.stringify({
+            host: getVal("SMTP Host"),
+            port: getVal("SMTP Port"),
+            user: getVal("SMTP User"),
+            pass: getVal("SMTP App Password")
+          })
+        });
+        banner.className = "smtp-banner ok";
+        banner.textContent = "✓ " + res.message;
+      } catch (err) {
+        banner.className = "smtp-banner err";
+        banner.textContent = "✕ " + err.message;
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = "Test Connection"; }
+      }
+    }
+
     function renderSettings() {
       const byKey = {};
       (STATE.data.settings || []).forEach(s => { byKey[s.key] = s; });
-      const usedKeys = new Set();
 
-      const renderField = s => {
-        usedKeys.add(s.key);
-        let ctrl;
+      const renderControl = s => {
         if (YES_NO_KEYS.includes(s.key)) {
           const v = String(s.value).toUpperCase() === "YES" ? "YES" : "NO";
-          ctrl = `<select data-skey="${esc(s.key)}"><option value="YES" ${v === "YES" ? "selected" : ""}>YES</option><option value="NO" ${v === "NO" ? "selected" : ""}>NO</option></select>`;
-        } else if (s.key === "Template Selection Mode") {
-          ctrl = `<select data-skey="${esc(s.key)}"><option value="AUTO" ${s.value === "AUTO" ? "selected" : ""}>AUTO</option><option value="FIXED" ${s.value === "FIXED" ? "selected" : ""}>FIXED</option></select>`;
+          return `<div class="set-row">
+            <div><div class="set-row-label">${esc(s.key)}</div><div class="set-row-desc">${esc(s.description)}</div></div>
+            <select class="switch-select" data-skey="${esc(s.key)}" onchange="markSettingsDirty(this)">
+              <option value="YES" ${v === "YES" ? "selected" : ""}>YES</option>
+              <option value="NO" ${v === "NO" ? "selected" : ""}>NO</option>
+            </select>
+          </div>`;
+        }
+        let ctrl;
+        if (s.key === "Send Window Start Time" || s.key === "Send Window End Time") {
+          const val = /^\d{1,2}:\d{2}$/.test(s.value) ? s.value.padStart(5, "0") : (s.key.includes("Start") ? "10:00" : "17:00");
+          ctrl = `<input type="time" data-skey="${esc(s.key)}" value="${esc(val)}" oninput="markSettingsDirty(this)" />`;
         } else if (s.key === "Timezone") {
           const tzs = ["Asia/Kolkata", "UTC", "America/New_York", "America/Los_Angeles", "Europe/London", "Asia/Singapore", "Australia/Sydney"];
           if (s.value && !tzs.includes(s.value)) tzs.unshift(s.value);
-          ctrl = `<select data-skey="${esc(s.key)}">${tzs.map(t => `<option value="${esc(t)}" ${s.value === t ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>`;
+          ctrl = `<select data-skey="${esc(s.key)}" onchange="markSettingsDirty(this)">${tzs.map(t => `<option value="${esc(t)}" ${s.value === t ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>`;
+        } else if (s.key === "Scheduler Interval Minutes") {
+          ctrl = `<select data-skey="${esc(s.key)}" onchange="markSettingsDirty(this)">${["1", "5", "10", "15", "30"].map(t => `<option value="${t}" ${String(s.value) === t ? "selected" : ""}>Every ${t} min</option>`).join("")}</select>`;
+        } else if (s.key === "Template Selection Mode") {
+          ctrl = `<select data-skey="${esc(s.key)}" onchange="markSettingsDirty(this)"><option value="AUTO" ${s.value === "AUTO" ? "selected" : ""}>AUTO (detect domain)</option><option value="FIXED" ${s.value === "FIXED" ? "selected" : ""}>FIXED (always default)</option></select>`;
         } else if (s.secret) {
           const ph = s.key === "Gemini API Key" ? "AIza... (optional free Gemini key)" : "16-character App Password";
-          ctrl = `<input type="password" data-skey="${esc(s.key)}" placeholder="${s.hasValue ? "Saved — leave blank to keep" : ph}" />`;
+          ctrl = `<input type="password" data-skey="${esc(s.key)}" placeholder="${s.hasValue ? "Saved — leave blank to keep" : ph}" oninput="markSettingsDirty(this)" />`;
         } else {
-          ctrl = `<input type="text" data-skey="${esc(s.key)}" value="${esc(s.value)}" />`;
+          ctrl = `<input type="text" data-skey="${esc(s.key)}" value="${esc(s.value)}" oninput="markSettingsDirty(this)" />`;
         }
         return `<div><label class="field-label">${esc(s.key)}</label>${ctrl}<div class="field-hint">${esc(s.description)}</div></div>`;
       };
 
-      const sections = SETTING_GROUPS.map(g => {
+      const st = STATE.data.status || {};
+      const cards = SETTING_GROUPS.map(g => {
         const items = g.keys.map(k => byKey[k]).filter(Boolean);
-        return `<div class="settings-section">
-          <div><h3 class="settings-title">${esc(g.title)}</h3><p class="settings-desc">${esc(g.desc)}</p></div>
-          <div class="settings-fields">${items.map(renderField).join("")}</div>
+        const toggles = items.filter(s => YES_NO_KEYS.includes(s.key));
+        const inputs = items.filter(s => !YES_NO_KEYS.includes(s.key));
+        const headerAction = g.id === "smtp"
+          ? `<button type="button" class="btn btn-sm" id="btnTestSmtp" onclick="testSmtpConnection()">Test Connection</button>`
+          : "";
+        let extra = "";
+        if (g.id === "sender") {
+          extra = `<div><label class="field-label">Live Email Signature Preview</label><div id="liveSigPreview" class="sig-preview"></div></div>`;
+        } else if (g.id === "smtp") {
+          extra = `<div id="smtpTestBanner" class="smtp-banner"></div>`;
+        } else if (g.id === "app") {
+          extra = `
+            <div class="set-row">
+              <div><div class="set-row-label">Database &amp; Sync</div><div class="set-row-desc">${st.storageMode === "supabase" ? "Connected to Supabase persistent cloud database." : "Running on local JSON file storage (data/db.json)."}</div></div>
+              <span class="tag ${st.storageMode === "supabase" ? "sent" : ""}"><span class="dot ${st.storageMode === "supabase" ? "green" : "zinc"}"></span>${st.storageMode === "supabase" ? "Supabase" : "Local"}</span>
+            </div>
+            <div class="set-row">
+              <div><div class="set-row-label">Export &amp; Backup</div><div class="set-row-desc">Download your contacts CSV or full JSON backup snapshot anytime.</div></div>
+              <div style="display:flex;gap:6px;flex-shrink:0;">
+                <a class="btn btn-sm" href="/api/contacts/export.csv" style="text-decoration:none;">CSV</a>
+                <a class="btn btn-sm" href="/api/backup.json" style="text-decoration:none;">JSON</a>
+              </div>
+            </div>`;
+        }
+        return `<div class="set-card" data-sgroup="${g.id}" style="display:${g.id === STATE.settingsTab ? "block" : "none"};">
+          <div class="set-card-head">
+            <div><h3 class="set-card-title">${esc(g.title)}</h3><p class="set-card-desc">${esc(g.desc)}</p></div>
+            ${headerAction}
+          </div>
+          <div class="set-card-body">
+            ${g.id === "smtp" ? extra : ""}
+            ${inputs.length ? `<div class="set-grid-2">${inputs.map(renderControl).join("")}</div>` : ""}
+            ${toggles.length ? `<div style="display:grid;gap:10px;">${toggles.map(renderControl).join("")}</div>` : ""}
+            ${g.id !== "smtp" ? extra : ""}
+          </div>
         </div>`;
       });
 
-      const extras = (STATE.data.settings || []).filter(s => !usedKeys.has(s.key));
-      if (extras.length) {
-        sections.push(`<div class="settings-section">
-          <div><h3 class="settings-title">Custom Settings</h3><p class="settings-desc">Additional saved keys.</p></div>
-          <div class="settings-fields">${extras.map(renderField).join("")}</div>
-        </div>`);
-      }
-      document.getElementById("settingsContainer").innerHTML = sections.join("");
+      document.getElementById("settingsContainer").innerHTML = cards.join("");
+      updateLiveSigPreview();
     }
 
     async function saveSettings() {
@@ -2978,6 +3263,10 @@ Thank you for your time and consideration.
       document.querySelectorAll("[data-skey]").forEach(el => entries.push({ key: el.dataset.skey, value: el.value }));
       try {
         await api("/api/settings", { method: "POST", body: JSON.stringify({ entries }) });
+        STATE.settingsDirty = false;
+        STATE.settingsDraft = {};
+        const lbl = document.getElementById("settingsDirtyLabel");
+        if (lbl) { lbl.textContent = "All changes saved"; lbl.style.color = ""; lbl.style.fontWeight = ""; }
         showToast("Settings saved.");
         loadBootstrap();
       } catch (err) { showToast(err.message, "err"); }

@@ -28,6 +28,7 @@ const {
   addLog,
   getDailyQuota,
   isWithinSendWindow,
+  getSendWindowTimes,
   resolveResume,
   renderEmail,
   getSafeSettings,
@@ -35,7 +36,7 @@ const {
   saveUploadedPdf,
   todayKey
 } = require("./lib/store");
-const { sendSmtpEmail } = require("./lib/smtp");
+const { sendSmtpEmail, verifySmtpConnection } = require("./lib/smtp");
 const { checkGmailReplies } = require("./lib/imap");
 
 const PORT = Number(process.env.PORT || 3000);
@@ -169,9 +170,8 @@ async function runSchedulerTick(reason = "AUTO") {
     }
 
     if (!isWithinSendWindow(db)) {
-      const start = getSettingNum(db, "Send Window Start Hour", 10);
-      const end = getSettingNum(db, "Send Window End Hour", 17);
-      SCHEDULER_STATE.lastResult = `Outside send window (${start}:00–${end}:00)`;
+      const win = getSendWindowTimes(db);
+      SCHEDULER_STATE.lastResult = `Outside send window (${win.startTime}–${win.endTime})`;
       addLog(db, { action: "SCHEDULER_TICK", result: "SKIPPED", details: SCHEDULER_STATE.lastResult });
       saveDb(db);
       return { ok: true, skipped: true, message: SCHEDULER_STATE.lastResult };
@@ -340,6 +340,7 @@ function buildBootstrap(db, currentUser = null) {
     }
   }
 
+  const winTimes = getSendWindowTimes(db);
   return {
     version: db.updatedAt || "",
     status: {
@@ -348,6 +349,9 @@ function buildBootstrap(db, currentUser = null) {
       storageMode: isRemoteDbEnabled() ? "supabase" : "local",
       dryRun,
       withinWindow,
+      sendWindow: `${winTimes.startTime}–${winTimes.endTime}`,
+      allowManualOutsideWindow: getSettingBool(db, "Allow Manual Send Outside Window", true),
+      timezone: getSetting(db, "Timezone", "Asia/Kolkata"),
       smtpConfigured,
       scheduler: {
         enabled: getSettingBool(db, "Scheduler Enabled", false),
@@ -389,7 +393,8 @@ function isRetryAllowed(db, key) {
   return Date.now() - Number(last) >= delayHours * 3600000;
 }
 
-async function processSendOne(contactId, stage = "INITIAL") {
+async function processSendOne(contactId, stage = "INITIAL", options = {}) {
+  const isManual = Boolean(options && options.manual);
   const id = Number(contactId);
   if (inFlightContactIds.has(id)) {
     return { ok: false, error: "This contact is already being sent right now. Please wait." };
@@ -408,10 +413,10 @@ async function processSendOne(contactId, stage = "INITIAL") {
     if (!isInitial && contact.replyStatus === "REPLIED") {
       return { ok: false, error: "Contact has already replied; follow-up skipped." };
     }
-    if (!isWithinSendWindow(db)) {
-      const start = getSettingNum(db, "Send Window Start Hour", 10);
-      const end = getSettingNum(db, "Send Window End Hour", 17);
-      return { ok: false, error: `Outside sending window (${start}:00 - ${end}:00 ${getSetting(db, "Timezone", "Asia/Kolkata")}).` };
+    const allowManualOutside = getSettingBool(db, "Allow Manual Send Outside Window", true);
+    if (!isWithinSendWindow(db) && !(isManual && allowManualOutside)) {
+      const win = getSendWindowTimes(db);
+      return { ok: false, error: `Outside sending window (${win.startTime} – ${win.endTime} ${getSetting(db, "Timezone", "Asia/Kolkata")}). Enable "Allow Manual Send Outside Window" in Settings to send now.` };
     }
     if (isInitial && !getSettingBool(db, "Send Initial Emails", true)) {
       return { ok: false, error: "Send Initial Emails is disabled in RC Settings." };
@@ -1149,7 +1154,11 @@ const server = http.createServer(async (req, res) => {
         }
       }
       if (getSettingBool(db, "Dry Run", true)) warnings.push("Dry Run is ON (no real email will be sent).");
-      if (!isWithinSendWindow(db)) warnings.push("Outside configured sending window.");
+      if (!isWithinSendWindow(db)) {
+        const win = getSendWindowTimes(db);
+        const allowMan = getSettingBool(db, "Allow Manual Send Outside Window", true);
+        warnings.push(`Outside send window (${win.startTime}–${win.endTime} ${getSetting(db, "Timezone", "Asia/Kolkata")}).` + (allowMan ? " Manual send is allowed." : " Sending is paused."));
+      }
       if (getDailyQuota(db).blocked) warnings.push("Daily quota circuit breaker is ACTIVE.");
       getCompanyCooldownWarnings(db, c).forEach((w) => warnings.push(w));
 
@@ -1181,7 +1190,7 @@ const server = http.createServer(async (req, res) => {
       const db = loadDb();
       const c = db.contacts.find((x) => x.id === id);
       if (!c) return sendJson(res, 404, { ok: false, error: "Contact not found." });
-      const result = await processSendOne(id, stage);
+      const result = await processSendOne(id, stage, { manual: true });
       return sendJson(res, result.ok ? 200 : 400, result);
     }
 
@@ -1275,6 +1284,28 @@ const server = http.createServer(async (req, res) => {
       });
       saveDb(db);
       return sendJson(res, 200, { ok: true, target, resume: meta });
+    }
+
+    // Live Gmail SMTP connection tester (does NOT send an email)
+    if (method === "POST" && pathname === "/api/smtp/test") {
+      const body = await readJsonBody(req);
+      const db = loadDb();
+      const host = String(body.host || getSetting(db, "SMTP Host", "smtp.gmail.com")).trim();
+      const port = Number(body.port || getSettingNum(db, "SMTP Port", 465));
+      const user = String(body.user || getSetting(db, "SMTP User", "") || getSetting(db, "My Email", "")).trim();
+      const pass = body.pass && body.pass !== "••••••••"
+        ? String(body.pass)
+        : getSetting(db, "SMTP App Password", "");
+      try {
+        await verifySmtpConnection({ host, port, user, pass });
+        addLog(db, { action: "SMTP_TEST", result: "OK", details: `Connected successfully to ${host}:${port} as ${user}` });
+        saveDb(db);
+        return sendJson(res, 200, { ok: true, message: `Connected to ${host}:${port} as ${user}! Gmail SMTP is ready.` });
+      } catch (err) {
+        addLog(db, { action: "SMTP_TEST", result: "FAILED", error: err.message });
+        saveDb(db);
+        return sendJson(res, 400, { ok: false, error: err.message });
+      }
     }
 
     // Save RC Settings
