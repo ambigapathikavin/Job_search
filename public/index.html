@@ -1651,7 +1651,6 @@ Thank you for your time and consideration.
         const res = await api("/api/version");
         if (res.version && STATE.version && res.version !== STATE.version) {
           await loadBootstrap(true);
-          showToast("Synced updates from another device.");
         }
       } catch {}
     }, 10000);
