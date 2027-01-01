@@ -8,6 +8,11 @@ const {
   RESUME_TYPES,
   loadDb,
   saveDb,
+  initStorage,
+  readPdfBuffer,
+  hashPassword,
+  verifyPassword,
+  isRemoteDbEnabled,
   getSetting,
   getSettingBool,
   getSettingNum,
@@ -30,11 +35,18 @@ const { sendSmtpEmail } = require("./lib/smtp");
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || "0.0.0.0";
+const APP_USERNAME = String(process.env.APP_USERNAME || "admin").trim();
 const APP_PASSWORD = String(process.env.APP_PASSWORD || "");
 const SESSION_COOKIE = "rs_session";
 const SESSION_SECRET = process.env.SESSION_SECRET ||
-  crypto.createHash("sha256").update("referral-studio:" + APP_PASSWORD).digest("hex");
+  crypto.createHash("sha256").update("referral-studio:" + APP_USERNAME + ":" + APP_PASSWORD).digest("hex");
 const PUBLIC_DIR = path.join(__dirname, "public");
+
+function isAuthRequired(db) {
+  if (APP_PASSWORD) return true;
+  const users = db && Array.isArray(db.users) ? db.users : [];
+  return users.length > 0;
+}
 
 function parseCookies(req) {
   const header = String(req.headers.cookie || "");
@@ -49,27 +61,32 @@ function parseCookies(req) {
   return out;
 }
 
-function signSession(exp) {
-  const payload = String(exp);
+function signSession(username, exp) {
+  const payload = Buffer.from(JSON.stringify({ u: String(username || APP_USERNAME), e: exp }), "utf8").toString("base64url");
   const sig = crypto.createHmac("sha256", SESSION_SECRET).update(payload).digest("hex");
   return `${payload}.${sig}`;
 }
 
-function verifySession(token) {
-  if (!token || !token.includes(".")) return false;
+function getSessionUser(req) {
+  const token = parseCookies(req)[SESSION_COOKIE];
+  if (!token || !token.includes(".")) return null;
   const [payload, sig] = token.split(".");
-  const exp = Number(payload);
-  if (!Number.isFinite(exp) || Date.now() > exp) return false;
   const expected = crypto.createHmac("sha256", SESSION_SECRET).update(payload).digest("hex");
   const a = Buffer.from(sig || "", "utf8");
   const b = Buffer.from(expected, "utf8");
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  try {
+    const data = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+    if (!Number.isFinite(data.e) || Date.now() > data.e) return null;
+    return String(data.u || APP_USERNAME);
+  } catch {
+    return null;
+  }
 }
 
-function isAuthenticated(req) {
-  if (!APP_PASSWORD) return true;
-  const cookies = parseCookies(req);
-  return verifySession(cookies[SESSION_COOKIE]);
+function isAuthenticated(req, db) {
+  if (!isAuthRequired(db)) return true;
+  return Boolean(getSessionUser(req));
 }
 
 function safePasswordEqual(input, expected) {
@@ -233,7 +250,7 @@ function readJsonBody(req, maxBytes = 16 * 1024 * 1024) {
   });
 }
 
-function buildBootstrap(db) {
+function buildBootstrap(db, currentUser = null) {
   const quota = getDailyQuota(db);
   const dryRun = getSettingBool(db, "Dry Run", true);
   const withinWindow = isWithinSendWindow(db);
@@ -263,8 +280,11 @@ function buildBootstrap(db) {
   }
 
   return {
+    version: db.updatedAt || "",
     status: {
-      authEnabled: Boolean(APP_PASSWORD),
+      authEnabled: isAuthRequired(db),
+      currentUser: currentUser || null,
+      storageMode: isRemoteDbEnabled() ? "supabase" : "local",
       dryRun,
       withinWindow,
       smtpConfigured,
@@ -390,8 +410,11 @@ async function processSendOne(db, contact, stage = "INITIAL") {
   const fromEmail = getSetting(db, "My Email", "") || smtpUser;
 
   const attachment = resume
-    ? { fileName: resume.fileName, mimeType: "application/pdf", buffer: fs.readFileSync(resume.fullPath) }
+    ? { fileName: resume.fileName, mimeType: "application/pdf", buffer: await readPdfBuffer(resume.storedName) }
     : null;
+  if (resume && (!attachment || !attachment.buffer)) {
+    return { ok: false, error: `Resume file "${resume.fileName}" could not be loaded from storage.` };
+  }
 
   try {
     const result = await sendSmtpEmail({
@@ -489,21 +512,37 @@ const server = http.createServer(async (req, res) => {
       return res.end(file);
     }
 
-    // Auth endpoints
+    // Auth endpoints (username + password)
     if (method === "POST" && pathname === "/api/auth/login") {
-      if (!APP_PASSWORD) return sendJson(res, 200, { ok: true });
+      const db = loadDb();
+      if (!isAuthRequired(db)) return sendJson(res, 200, { ok: true, username: "local" });
       const body = await readJsonBody(req);
-      if (!safePasswordEqual(body.password, APP_PASSWORD)) {
-        return sendJson(res, 401, { ok: false, error: "Incorrect password." });
+      const inputUser = String(body.username || "").trim();
+      const inputPass = String(body.password || "");
+      let matchedUser = null;
+
+      // Check stored users (scrypt hashed)
+      if (Array.isArray(db.users) && db.users.length > 0) {
+        const u = db.users.find((x) => x.username.toLowerCase() === inputUser.toLowerCase());
+        if (u && verifyPassword(inputPass, u.passwordHash)) matchedUser = u.username;
+      }
+      // Check env APP_USERNAME / APP_PASSWORD
+      if (!matchedUser && APP_PASSWORD) {
+        const envUserOk = !APP_USERNAME || inputUser.toLowerCase() === APP_USERNAME.toLowerCase();
+        if (envUserOk && safePasswordEqual(inputPass, APP_PASSWORD)) matchedUser = APP_USERNAME || "admin";
+      }
+
+      if (!matchedUser) {
+        return sendJson(res, 401, { ok: false, error: "Invalid username or password." });
       }
       const exp = Date.now() + 7 * 24 * 60 * 60 * 1000;
-      const token = signSession(exp);
+      const token = signSession(matchedUser, exp);
       const secureFlag = req.headers["x-forwarded-proto"] === "https" ? "; Secure" : "";
       res.writeHead(200, {
         "Content-Type": "application/json; charset=utf-8",
         "Set-Cookie": `${SESSION_COOKIE}=${encodeURIComponent(token)}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${7 * 86400}${secureFlag}`
       });
-      return res.end(JSON.stringify({ ok: true }));
+      return res.end(JSON.stringify({ ok: true, username: matchedUser }));
     }
 
     if (method === "POST" && pathname === "/api/auth/logout") {
@@ -514,9 +553,11 @@ const server = http.createServer(async (req, res) => {
       return res.end(JSON.stringify({ ok: true }));
     }
 
-    // Static frontend (shows login screen if APP_PASSWORD is set and not signed in)
+    const reqDb = loadDb();
+
+    // Static frontend (shows login screen if auth is enabled and not signed in)
     if (method === "GET" && (pathname === "/" || pathname === "/index.html")) {
-      if (!isAuthenticated(req)) {
+      if (!isAuthenticated(req, reqDb)) {
         const loginHtml = fs.readFileSync(path.join(PUBLIC_DIR, "login.html"), "utf8");
         res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
         return res.end(loginHtml);
@@ -527,26 +568,31 @@ const server = http.createServer(async (req, res) => {
     }
 
     // Require session for all remaining API routes and uploaded PDFs
-    if (!isAuthenticated(req)) {
+    if (!isAuthenticated(req, reqDb)) {
       return sendJson(res, 401, { ok: false, error: "Authentication required." });
     }
 
-    // Serve uploaded PDF safely
+    // Lightweight version endpoint for automatic cross-device sync polling
+    if (method === "GET" && pathname === "/api/version") {
+      return sendJson(res, 200, { version: reqDb.updatedAt || "", storageMode: isRemoteDbEnabled() ? "supabase" : "local" });
+    }
+
+    // Serve uploaded PDF safely (local disk or Supabase fallback)
     if (method === "GET" && pathname.startsWith("/uploads/")) {
       const safeName = path.basename(decodeURIComponent(pathname.slice("/uploads/".length)));
-      const fullPath = path.join(UPLOADS_DIR, safeName);
-      if (!fs.existsSync(fullPath)) return sendJson(res, 404, { ok: false, error: "File not found." });
+      const buf = await readPdfBuffer(safeName);
+      if (!buf) return sendJson(res, 404, { ok: false, error: "File not found." });
       res.writeHead(200, {
         "Content-Type": "application/pdf",
         "Content-Disposition": `inline; filename="${safeName}"`
       });
-      return fs.createReadStream(fullPath).pipe(res);
+      return res.end(buf);
     }
 
     // Bootstrap
     if (method === "GET" && pathname === "/api/bootstrap") {
       const db = loadDb();
-      return sendJson(res, 200, buildBootstrap(db));
+      return sendJson(res, 200, buildBootstrap(db, getSessionUser(req)));
     }
 
     // Add single contact
@@ -969,11 +1015,14 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, HOST, () => {
-  console.log(`Referral Studio running at http://${HOST}:${PORT}`);
-  if (!APP_PASSWORD) {
-    console.log("Note: APP_PASSWORD is not set (auth disabled for local use). Set APP_PASSWORD before deploying publicly.");
-  } else {
-    console.log("Password protection: ENABLED");
-  }
+initStorage().then((storage) => {
+  server.listen(PORT, HOST, () => {
+    console.log(`Referral Studio running at http://${HOST}:${PORT}`);
+    console.log(`Storage mode: ${storage.mode}`);
+    if (!APP_PASSWORD) {
+      console.log("Note: APP_USERNAME/APP_PASSWORD not set (auth disabled for local use). Set them on Render before sharing publicly.");
+    } else {
+      console.log(`Username/password protection: ENABLED (user: ${APP_USERNAME})`);
+    }
+  });
 });

@@ -900,6 +900,7 @@
         <div style="margin-top:6px;display:flex;justify-content:space-between;align-items:center;gap:6px;">
           <span id="sideNext" style="font-size:10.5px;color:var(--ink-muted);"></span>
           <span style="display:flex;gap:8px;align-items:center;">
+            <span id="sideUser" style="display:none;font-size:10.5px;color:var(--ink-muted);"></span>
             <button id="btnSignOut" onclick="signOut()" style="display:none;border:0;background:none;padding:0;color:var(--ink-muted);cursor:pointer;font-size:11px;font-weight:500;">Sign out</button>
             <button onclick="loadBootstrap()" style="border:0;background:none;padding:0;color:var(--ink-secondary);cursor:pointer;font-size:11px;font-weight:500;">Refresh</button>
           </span>
@@ -1333,21 +1334,37 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
       document.getElementById("impPanelSingle").style.display = mode === "single" ? "block" : "none";
     }
 
-    async function loadBootstrap() {
+    async function loadBootstrap(silent = false) {
       try {
-        STATE.data = await api("/api/bootstrap");
+        const res = await api("/api/bootstrap");
+        STATE.data = res;
+        STATE.version = res.version || "";
         if (!STATE.selectedTplId && STATE.data.templates.length) STATE.selectedTplId = STATE.data.templates[0].id;
         renderChrome();
         renderDropdowns();
         renderContacts();
         renderResumes();
-        renderTemplates();
-        renderSettings();
+        if (!silent || STATE.view !== "templates") renderTemplates();
+        if (!silent || STATE.view !== "settings") renderSettings();
         renderLogs();
       } catch (err) {
-        showToast("Load error: " + err.message, "err");
+        if (!silent) showToast("Load error: " + err.message, "err");
       }
     }
+
+    // Periodic cross-device sync: polls lightweight /api/version every 10s when tab is visible
+    setInterval(async () => {
+      if (document.visibilityState !== "visible") return;
+      if (STATE.editContactId || STATE.previewContactId) return;
+      if (/INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || "")) return;
+      try {
+        const res = await api("/api/version");
+        if (res.version && STATE.version && res.version !== STATE.version) {
+          await loadBootstrap(true);
+          showToast("Synced updates from another device.");
+        }
+      } catch {}
+    }, 10000);
 
     function renderChrome() {
       const st = STATE.data.status;
@@ -1377,7 +1394,14 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
       document.getElementById("sideSched").textContent = sch.enabled ? `Auto: ${sch.intervalMinutes}m` : "Auto: Off";
       document.getElementById("sideNext").textContent = sch.enabled && sch.nextRunAt
         ? `Next: ${new Date(sch.nextRunAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
-        : "";
+        : (st.storageMode === "supabase" ? "Cloud DB synced" : "Local storage");
+      const userEl = document.getElementById("sideUser");
+      if (st.currentUser) {
+        userEl.textContent = st.currentUser;
+        userEl.style.display = "inline";
+      } else {
+        userEl.style.display = "none";
+      }
       document.getElementById("btnSignOut").style.display = st.authEnabled ? "inline" : "none";
       document.getElementById("sideBudgetText").textContent = `${st.quota.used} / ${st.quota.budget}`;
       const pct = Math.min(100, Math.round((st.quota.used / Math.max(1, st.quota.budget)) * 100));
