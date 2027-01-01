@@ -160,8 +160,25 @@
     }
     .dot-label { display: inline-flex; align-items: center; gap: 6px; }
     .dot { width: 7px; height: 7px; border-radius: 999px; display: inline-block; flex-shrink: 0; }
-    .dot.green { background: var(--green); }
-    .dot.amber { background: var(--amber); }
+    /* Subtle, tasteful product animations */
+    @keyframes viewIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes pulseDot {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.4); }
+      50% { box-shadow: 0 0 0 4px rgba(22, 163, 74, 0); }
+    }
+    @keyframes pulseAmber {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(217, 119, 6, 0.4); }
+      50% { box-shadow: 0 0 0 4px rgba(217, 119, 6, 0); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+    }
+
+    .dot.green { background: var(--green); animation: pulseDot 2.4s ease-in-out infinite; }
+    .dot.amber { background: var(--amber); animation: pulseAmber 2.4s ease-in-out infinite; }
     .dot.red { background: var(--red); }
     .dot.zinc { background: #a1a1aa; }
     .dot.indigo { background: var(--indigo); }
@@ -255,7 +272,7 @@
       width: 100%;
     }
     .view { display: none; }
-    .view.active { display: block; }
+    .view.active { display: block; animation: viewIn 0.2s cubic-bezier(0.22, 1, 0.36, 1); }
 
     /* Buttons */
     .btn {
@@ -363,8 +380,10 @@
     }
     .metric {
       background: var(--surface);
-      padding: 14px 16px;
+      padding: 15px 16px;
+      transition: background 0.16s ease;
     }
+    .metric:hover { background: #fcfcfd; }
     .metric-label { font-size: 12px; color: var(--ink-muted); }
     .metric-val {
       font-size: 22px;
@@ -526,16 +545,37 @@
       cursor: pointer;
     }
     .mode-switch button.active { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-sm); }
-    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
+    .form-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
     .shared-box {
       display: none;
       padding: 14px;
-      border-radius: var(--radius-sm);
-      background: var(--bg);
+      border-radius: var(--radius);
+      background: linear-gradient(180deg, #fafafa 0%, #f4f4f5 100%);
       border: 1px solid var(--border);
       margin-bottom: 14px;
     }
-    .shared-box.show { display: grid; }
+    .shared-box.show { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; animation: viewIn 0.18s ease-out; }
+    .col-hint-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 10px;
+      font-size: 11.5px;
+      color: var(--ink-muted);
+    }
+    .col-chip {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 5px;
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      color: var(--ink-secondary);
+      font-weight: 500;
+      font-size: 11px;
+    }
 
     /* Resumes Grid */
     .resume-cards {
@@ -767,6 +807,7 @@
       .dry-strip { padding: 7px 14px; font-size: 12px; }
       .metrics { grid-template-columns: repeat(2, 1fr); }
       .metrics .metric:last-child { grid-column: 1 / -1; display: flex; align-items: baseline; justify-content: space-between; }
+      .form-grid-4, .shared-box.show { grid-template-columns: 1fr; }
       .settings-section { grid-template-columns: 1fr; gap: 12px; }
       .tpl-layout { grid-template-columns: 1fr; }
       .tpl-list { border-right: 0; border-bottom: 1px solid var(--border); }
@@ -878,6 +919,7 @@
           <p id="pageDesc" class="page-desc">Review contacts, attach the right resume, preview, and send safely.</p>
         </div>
         <div class="topbar-actions" id="topbarActions">
+          <button class="btn" onclick="openManualAdd()">+ Add Contact</button>
           <button class="btn" onclick="runFollowUps()">Run Follow-ups</button>
           <button class="btn btn-primary" onclick="runBatchSend()">Send Queued Batch</button>
         </div>
@@ -919,8 +961,8 @@
         <!-- ADD & BULK IMPORT VIEW -->
         <section id="view-import" class="view">
           <div class="mode-switch">
-            <button id="impTabBulk" class="active" onclick="setImportMode('bulk')">Bulk Paste from Sheets</button>
-            <button id="impTabSingle" onclick="setImportMode('single')">Single Contact</button>
+            <button id="impTabBulk" class="active" onclick="setImportMode('bulk')">Bulk Paste (Sheets / CSV)</button>
+            <button id="impTabSingle" onclick="setImportMode('single')">Manual Add (1 Contact)</button>
           </div>
 
           <!-- Bulk Paste Panel -->
@@ -936,7 +978,7 @@
               </label>
             </div>
 
-            <div class="form-grid" style="margin-bottom:14px;">
+            <div class="form-grid-4" style="margin-bottom:14px;">
               <div>
                 <label class="field-label">Column format</label>
                 <select id="pasteMode" onchange="toggleSharedBox(); parseBulkPaste();">
@@ -962,12 +1004,14 @@
               </div>
             </div>
 
-            <div id="sharedJobBox" class="form-grid shared-box">
+            <div id="sharedJobBox" class="shared-box">
               <div><label class="field-label">Shared Company *</label><input id="sharedCompany" type="text" placeholder="Acme Corp" oninput="parseBulkPaste()" /></div>
               <div><label class="field-label">Shared Role *</label><input id="sharedRole" type="text" placeholder="Data Analyst" oninput="parseBulkPaste()" /></div>
               <div><label class="field-label">Shared Job URL</label><input id="sharedUrl" type="url" placeholder="https://..." oninput="parseBulkPaste()" /></div>
               <div><label class="field-label">Default Contact Type</label><select id="sharedContactType" onchange="parseBulkPaste()"></select></div>
             </div>
+
+            <div id="colHintBar" class="col-hint-bar"></div>
 
             <textarea id="bulkPasteInput" class="mono" rows="7" placeholder="Paste rows here...
 Acme Corp	Data Analyst	Priya Sharma	Hiring Manager	priya@acme.com	https://acme.com/jobs/1	DATA ANALYST
@@ -1275,6 +1319,12 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
       }
     });
 
+    function openManualAdd() {
+      switchView("import");
+      setImportMode("single");
+      setTimeout(() => document.getElementById("addCompany").focus(), 60);
+    }
+
     function setImportMode(mode) {
       document.getElementById("impTabBulk").classList.toggle("active", mode === "bulk");
       document.getElementById("impTabSingle").classList.toggle("active", mode === "single");
@@ -1548,7 +1598,25 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
 
     // Bulk Paste
     function toggleSharedBox() {
-      document.getElementById("sharedJobBox").classList.toggle("show", document.getElementById("pasteMode").value === "EMAILS_ONLY");
+      const mode = document.getElementById("pasteMode").value;
+      document.getElementById("sharedJobBox").classList.toggle("show", mode === "EMAILS_ONLY");
+
+      const hintBar = document.getElementById("colHintBar");
+      const ta = document.getElementById("bulkPasteInput");
+      if (mode === "EMAILS_ONLY") {
+        hintBar.innerHTML = '<span>Expected order:</span>' +
+          ["Contact Name", "Contact Type", "Email"].map(c => `<span class="col-chip">${c}</span>`).join('<span style="opacity:.4">→</span>') +
+          '<span style="margin-left:4px;">(or just one email per line)</span>';
+        ta.placeholder = "Priya Sharma\tHiring Manager\tpriya@acme.com\nArjun Nair\tFounder / Co-founder\tarjun@acme.com\nrecruiter@acme.com";
+      } else if (mode === "SHEET_FULL") {
+        hintBar.innerHTML = '<span>Expected order:</span>' +
+          ["A: Job URL", "B: Company", "C: Role", "E: Contact Name", "F: Type", "G: Email", "H: Send?", "R: Template", "S: Resume"].map(c => `<span class="col-chip">${c}</span>`).join("");
+        ta.placeholder = "Copy full rows A–S directly from your Google Sheet and paste here...";
+      } else {
+        hintBar.innerHTML = '<span>Expected order:</span>' +
+          ["Company", "Role", "Contact Name", "Type", "Email", "Job URL", "Resume Type"].map(c => `<span class="col-chip">${c}</span>`).join('<span style="opacity:.4">→</span>');
+        ta.placeholder = "Acme Corp\tData Analyst\tPriya Sharma\tHiring Manager\tpriya@acme.com\thttps://acme.com/jobs/1\tDATA ANALYST\nBeta AI\tData Scientist\tArjun Nair\tFounder / Co-founder\tarjun@beta.ai\thttps://beta.ai/careers\tDATA SCIENTIST";
+      }
     }
 
     function handleCsvFile(input) {
@@ -1921,6 +1989,7 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js").catch(() => {});
     }
+    toggleSharedBox();
     loadBootstrap();
   </script>
 </body>
