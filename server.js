@@ -13,6 +13,9 @@ const {
   hashPassword,
   verifyPassword,
   isRemoteDbEnabled,
+  getCompanyCooldownWarnings,
+  buildCsvExport,
+  computeReplyInsights,
   getSetting,
   getSettingBool,
   getSettingNum,
@@ -32,6 +35,7 @@ const {
   todayKey
 } = require("./lib/store");
 const { sendSmtpEmail } = require("./lib/smtp");
+const { checkGmailReplies } = require("./lib/imap");
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || "0.0.0.0";
@@ -153,7 +157,31 @@ async function runSchedulerTick(reason = "AUTO") {
       return { ok: true, skipped: true, message: SCHEDULER_STATE.lastResult };
     }
 
-    let fuSent = 0, initSent = 0;
+    let fuSent = 0, initSent = 0, repliesFound = 0;
+
+    // 0. Automatic Gmail IMAP reply check (isolated so errors never block sending)
+    if (getSettingBool(db, "Auto Reply Check Enabled", true)) {
+      const smtpUser = getSetting(db, "SMTP User", "") || getSetting(db, "My Email", "");
+      const smtpPass = getSetting(db, "SMTP App Password", "");
+      const pendingReply = db.contacts.filter((c) => c.emailStatus === "SENT" && c.replyStatus !== "REPLIED");
+      if (smtpUser && smtpPass && pendingReply.length > 0) {
+        try {
+          const rep = await checkGmailReplies({ user: smtpUser, pass: smtpPass, contacts: pendingReply, maxChecks: 10 });
+          const nowIso = new Date().toISOString();
+          for (const rid of rep.repliedIds) {
+            const target = db.contacts.find((c) => c.id === rid);
+            if (target) {
+              target.replyStatus = "REPLIED";
+              target.repliedAt = target.repliedAt || nowIso;
+              repliesFound++;
+              addLog(db, { action: "AUTO_REPLY_DETECTED", contactId: target.id, company: target.company, role: target.role, email: target.email, result: "OK", details: "Reply found in Gmail INBOX; follow-ups stopped." });
+            }
+          }
+        } catch (imapErr) {
+          addLog(db, { action: "CHECK_REPLIES", result: "SKIPPED", error: imapErr.message, details: "IMAP reply check skipped; scheduler continued." });
+        }
+      }
+    }
 
     // 1. Due Follow-ups
     const fuCap = Math.min(2, Math.max(1, Math.floor(getSettingNum(db, "Max Follow-ups Per Run", 2))));
@@ -193,7 +221,7 @@ async function runSchedulerTick(reason = "AUTO") {
       if (r.ok) initSent++;
     }
 
-    SCHEDULER_STATE.lastResult = `Tick OK — Initial: ${initSent}/${initAttempted}, Follow-ups: ${fuSent}/${fuAttempted}`;
+    SCHEDULER_STATE.lastResult = `Tick OK — Initial: ${initSent}/${initAttempted}, Follow-ups: ${fuSent}/${fuAttempted}, Replies: ${repliesFound}`;
     addLog(db, { action: "SCHEDULER_TICK", result: "OK", details: SCHEDULER_STATE.lastResult });
     saveDb(db);
     return { ok: true, initialSent: initSent, followUpsSent: fuSent, message: SCHEDULER_STATE.lastResult };
@@ -316,6 +344,7 @@ function buildBootstrap(db, currentUser = null) {
     settings: getSafeSettings(db),
     resumes: db.resumes,
     templates: db.templates,
+    replyInsights: computeReplyInsights(db.contacts),
     logs: db.logs.slice(0, 100)
   };
 }
@@ -714,6 +743,53 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { ok: true, added, skipped, details });
     }
 
+    // One-click CSV export for backup & Excel / Power BI analysis
+    if (method === "GET" && pathname === "/api/contacts/export.csv") {
+      const db = loadDb();
+      const csv = buildCsvExport(db.contacts);
+      const filename = `referral-studio-contacts-${todayKey()}.csv`;
+      res.writeHead(200, {
+        "Content-Type": "text/csv; charset=utf-8",
+        "Content-Disposition": `attachment; filename="${filename}"`,
+        "Cache-Control": "no-store"
+      });
+      return res.end(csv);
+    }
+
+    // Manual Gmail IMAP reply detection check
+    if (method === "POST" && pathname === "/api/replies/check") {
+      const db = loadDb();
+      const smtpUser = getSetting(db, "SMTP User", "") || getSetting(db, "My Email", "");
+      const smtpPass = getSetting(db, "SMTP App Password", "");
+      if (!smtpUser || !smtpPass) {
+        return sendJson(res, 400, { ok: false, error: "Gmail SMTP/IMAP credentials are not configured in Settings." });
+      }
+      const pending = db.contacts.filter((c) => c.emailStatus === "SENT" && c.replyStatus !== "REPLIED");
+      if (!pending.length) {
+        return sendJson(res, 200, { ok: true, checked: 0, newlyReplied: 0, message: "No sent contacts awaiting replies." });
+      }
+      const result = await checkGmailReplies({ user: smtpUser, pass: smtpPass, contacts: pending, maxChecks: 25 });
+      const nowIso = new Date().toISOString();
+      let newlyReplied = 0;
+      for (const rid of result.repliedIds) {
+        const target = db.contacts.find((c) => c.id === rid);
+        if (target && target.replyStatus !== "REPLIED") {
+          target.replyStatus = "REPLIED";
+          target.repliedAt = target.repliedAt || nowIso;
+          newlyReplied++;
+          addLog(db, { action: "AUTO_REPLY_DETECTED", contactId: target.id, company: target.company, role: target.role, email: target.email, result: "OK", details: "Detected via Gmail IMAP; follow-ups paused." });
+        }
+      }
+      addLog(db, { action: "CHECK_REPLIES", result: "OK", details: `Checked: ${result.checked} | Newly replied: ${newlyReplied}` });
+      saveDb(db);
+      return sendJson(res, 200, {
+        ok: true,
+        checked: result.checked,
+        newlyReplied,
+        message: `Checked ${result.checked} sent contact(s) — ${newlyReplied} new repl${newlyReplied === 1 ? "y" : "ies"} detected.`
+      });
+    }
+
     // Delete all contacts (optional ?status=NOT_SENT|FAILED|SENT)
     if (method === "DELETE" && pathname === "/api/contacts") {
       const statusFilter = String(urlObj.searchParams.get("status") || "").trim().toUpperCase();
@@ -762,7 +838,11 @@ const server = http.createServer(async (req, res) => {
         if (body.templateProfile !== undefined) c.templateProfile = String(body.templateProfile).trim() || "AUTO";
         if (body.resumeType !== undefined) c.resumeType = normalizeResumeType(body.resumeType);
         if (body.scheduledAt !== undefined) c.scheduledAt = String(body.scheduledAt).trim();
-        if (body.replyStatus !== undefined) c.replyStatus = String(body.replyStatus).trim();
+        if (body.replyStatus !== undefined) {
+          c.replyStatus = String(body.replyStatus).trim();
+          if (c.replyStatus.toUpperCase() === "REPLIED" && !c.repliedAt) c.repliedAt = new Date().toISOString();
+          if (!c.replyStatus) c.repliedAt = "";
+        }
         saveDb(db);
         return sendJson(res, 200, { ok: true, contact: c });
       }
@@ -806,6 +886,7 @@ const server = http.createServer(async (req, res) => {
       if (getSettingBool(db, "Dry Run", true)) warnings.push("Dry Run is ON (no real email will be sent).");
       if (!isWithinSendWindow(db)) warnings.push("Outside configured sending window.");
       if (getDailyQuota(db).blocked) warnings.push("Daily quota circuit breaker is ACTIVE.");
+      getCompanyCooldownWarnings(db, c).forEach((w) => warnings.push(w));
 
       const rendered = renderEmail(db, c, stage);
       return sendJson(res, 200, {

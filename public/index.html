@@ -1148,6 +1148,12 @@
             </div>
           </div>
 
+          <div class="dash-card" style="margin-bottom:16px;">
+            <h3 class="dash-card-title">Response Performance &amp; Best Time to Send</h3>
+            <p class="dash-card-sub">Reply rates by contact role, template folder, average response time, and best send hour</p>
+            <div class="dash-grid-3" id="dashReplyPerf"></div>
+          </div>
+
           <div class="dash-card">
             <h3 class="dash-card-title">Analyst Insights</h3>
             <p class="dash-card-sub">Auto-generated takeaways from your live outreach data</p>
@@ -1180,6 +1186,8 @@
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
                   <input type="text" id="searchInput" placeholder="Search contacts... (/)" oninput="renderContacts()" />
                 </div>
+                <button class="btn btn-sm" onclick="postAction('/api/replies/check', 'Reply check finished.')">Check Replies</button>
+                <a class="btn btn-sm" href="/api/contacts/export.csv" style="text-decoration:none;">Export CSV</a>
                 <button class="btn btn-sm btn-danger" onclick="deleteAllContacts()">Delete All</button>
               </div>
             </div>
@@ -1535,13 +1543,13 @@ Thank you for your time and consideration.
       },
       {
         title: "Automatic Scheduler",
-        desc: "Sends queued emails and due follow-ups automatically while this server is running (zero Google Apps Script required).",
-        keys: ["Scheduler Enabled", "Scheduler Interval Minutes"]
+        desc: "Sends queued emails, checks Gmail replies via IMAP, and sends due follow-ups automatically.",
+        keys: ["Scheduler Enabled", "Scheduler Interval Minutes", "Auto Reply Check Enabled"]
       },
       {
         title: "Safety & Sending Limits",
         desc: "Protect your Gmail account from accidental sends and rate limits.",
-        keys: ["Dry Run", "Send Initial Emails", "Daily Gmail Send Budget", "Max Initial Emails Per Run", "Max Follow-ups Per Run", "Blocked Recipient Emails", "Retry Failed Emails", "Retry Delay Hours", "Send Window Enabled", "Send Window Start Hour", "Send Window End Hour"]
+        keys: ["Dry Run", "Send Initial Emails", "Daily Gmail Send Budget", "Max Initial Emails Per Run", "Max Follow-ups Per Run", "Company Cooldown Days", "Blocked Recipient Emails", "Retry Failed Emails", "Retry Delay Hours", "Send Window Enabled", "Send Window Start Hour", "Send Window End Hour"]
       },
       {
         title: "Follow-ups & Templates",
@@ -1550,7 +1558,7 @@ Thank you for your time and consideration.
       }
     ];
 
-    const YES_NO_KEYS = ["Dry Run", "Send Initial Emails", "Send Follow-up 1", "Send Follow-up 2", "Retry Failed Emails", "Send Window Enabled", "Scheduler Enabled"];
+    const YES_NO_KEYS = ["Dry Run", "Send Initial Emails", "Send Follow-up 1", "Send Follow-up 2", "Retry Failed Emails", "Send Window Enabled", "Scheduler Enabled", "Auto Reply Check Enabled"];
 
     function esc(s) {
       return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -1868,7 +1876,45 @@ Thank you for your time and consideration.
       document.getElementById("dashResumeTypes").innerHTML = renderBarList(countBy(contacts, c => c.resumeType || "Default"), "#4f46e5");
       document.getElementById("dashCompanies").innerHTML = renderBarList(countBy(contacts, c => c.company).slice(0, 6), "#3f3f46");
 
-      // 6. Auto-generated Analyst Insights
+      // 6. Response Performance & Best Time to Send
+      const ri = STATE.data.replyInsights || { byContactType: [], byProfile: [], bestHour: null, avgResponseHours: null };
+      const avgRespLabel = ri.avgResponseHours === null
+        ? "Waiting for replies"
+        : ri.avgResponseHours >= 24
+          ? `${(ri.avgResponseHours / 24).toFixed(1)} days`
+          : `${ri.avgResponseHours} hrs`;
+      const bestHourLabel = ri.bestHour
+        ? `${ri.bestHour.label} (${ri.bestHour.rate}% reply rate)`
+        : "Needs sent emails";
+
+      const renderRateBars = (rows, color) => rows.length
+        ? rows.map(r => `<div class="bar-row">
+            <div class="bar-row-head">
+              <span class="bar-row-label">${esc(r.label)}</span>
+              <span class="bar-row-val">${r.rate}% <span style="color:var(--ink-muted);font-weight:400;">(${r.replied}/${r.sent})</span></span>
+            </div>
+            <div class="bar-track"><div class="bar-fill" style="width:${Math.max(r.rate ? 4 : 0, r.rate)}%;background:${color};"></div></div>
+          </div>`).join("")
+        : `<div class="field-hint">No sent emails yet.</div>`;
+
+      document.getElementById("dashReplyPerf").innerHTML = `
+        <div style="border:1px solid var(--border);border-radius:var(--radius-sm);padding:12px 14px;background:var(--bg);">
+          <div class="metric-label">Avg Response Time</div>
+          <div style="font-size:20px;font-weight:600;margin:4px 0 10px;font-variant-numeric:tabular-nums;">${esc(avgRespLabel)}</div>
+          <div class="metric-label">Best Send Hour</div>
+          <div style="font-size:15px;font-weight:600;margin-top:4px;font-variant-numeric:tabular-nums;">${esc(bestHourLabel)}</div>
+        </div>
+        <div>
+          <div class="field-label" style="margin-bottom:8px;">Reply Rate by Contact Type</div>
+          ${renderRateBars(ri.byContactType, "#16a34a")}
+        </div>
+        <div>
+          <div class="field-label" style="margin-bottom:8px;">Reply Rate by Template Profile</div>
+          ${renderRateBars(ri.byProfile, "#4f46e5")}
+        </div>
+      `;
+
+      // 7. Auto-generated Analyst Insights
       const insights = [];
       if (!total) {
         insights.push("Your pipeline is empty — import contacts via Bulk Paste or Manual Add to populate analytics.");
