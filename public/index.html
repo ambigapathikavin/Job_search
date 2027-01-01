@@ -644,6 +644,38 @@
       min-height: 480px;
       box-shadow: var(--shadow-sm);
     }
+    .tpl-folder-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 8px 4px;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--ink-muted);
+    }
+    .tpl-folder-head:not(:first-child) { margin-top: 8px; }
+    .tpl-stage-tabs {
+      display: inline-flex;
+      background: var(--surface-muted);
+      padding: 3px;
+      border-radius: 7px;
+      gap: 2px;
+      width: fit-content;
+    }
+    .tpl-stage-btn {
+      border: 0;
+      background: transparent;
+      color: var(--ink-secondary);
+      padding: 5px 12px;
+      border-radius: 5px;
+      font: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .tpl-stage-btn.active { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-sm); }
     .tpl-list {
       border-right: 1px solid var(--border);
       background: var(--bg);
@@ -811,7 +843,39 @@
       .form-grid-4, .shared-box.show { grid-template-columns: 1fr; }
       .settings-section { grid-template-columns: 1fr; gap: 12px; }
       .tpl-layout { grid-template-columns: 1fr; }
-      .tpl-list { border-right: 0; border-bottom: 1px solid var(--border); }
+      .tpl-folder-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 8px 4px;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--ink-muted);
+    }
+    .tpl-folder-head:not(:first-child) { margin-top: 8px; }
+    .tpl-stage-tabs {
+      display: inline-flex;
+      background: var(--surface-muted);
+      padding: 3px;
+      border-radius: 7px;
+      gap: 2px;
+      width: fit-content;
+    }
+    .tpl-stage-btn {
+      border: 0;
+      background: transparent;
+      color: var(--ink-secondary);
+      padding: 5px 12px;
+      border-radius: 5px;
+      font: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .tpl-stage-btn.active { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-sm); }
+    .tpl-list { border-right: 0; border-bottom: 1px solid var(--border); }
       .search-box { width: 100%; }
       .toast { right: 14px; left: 14px; bottom: 76px; max-width: none; }
     }
@@ -1117,6 +1181,62 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
   <!-- Hidden file input for per-row custom PDF -->
   <input type="file" id="rowPdfInput" accept="application/pdf,.pdf" style="display:none;" onchange="handleRowPdf(this)" />
 
+  <!-- NEW TEMPLATE / FOLDER SLIDE-OVER DRAWER -->
+  <div id="tplDrawer" class="drawer-backdrop" onclick="if(event.target===this) closeNewTemplate()">
+    <div class="drawer" style="max-width:480px;">
+      <div class="drawer-head">
+        <div>
+          <div style="font-weight:600; font-size:15px;">New Template / Folder</div>
+          <div class="field-hint" style="margin-top:2px;">Type a new folder name to create a folder, or use an existing one.</div>
+        </div>
+        <button class="btn btn-ghost btn-sm" onclick="closeNewTemplate()">Close</button>
+      </div>
+      <div class="drawer-body">
+        <div style="margin-bottom:14px;">
+          <label class="field-label">Folder / Profile Name *</label>
+          <input id="ntProfile" type="text" list="existingFoldersList" placeholder="e.g. General, Agriculture, Data Scientist, FinTech" />
+          <datalist id="existingFoldersList"></datalist>
+        </div>
+        <div style="margin-bottom:14px;">
+          <label class="field-label">Contact Type *</label>
+          <select id="ntContactType">
+            <option value="Hiring Manager">Hiring Manager / HR</option>
+            <option value="Founder / Co-founder">Founder / Co-founder</option>
+            <option value="Current Employee">Current Employee / Referral</option>
+          </select>
+        </div>
+        <div style="margin-bottom:14px;">
+          <label class="field-label">Template ID (optional)</label>
+          <input id="ntId" type="text" placeholder="Auto-generated if left blank" />
+        </div>
+        <div style="margin-bottom:14px;">
+          <label class="field-label">Priority</label>
+          <input id="ntPriority" type="number" value="100" />
+        </div>
+        <div style="margin-bottom:14px;">
+          <label class="field-label">Initial Subject</label>
+          <input id="ntSubject" type="text" value="Application for {{Role}} at {{Company}}" />
+        </div>
+        <div>
+          <label class="field-label">Initial Body</label>
+          <textarea id="ntBody" rows="6">Dear {{FirstName}},
+
+I came across the {{Role}} opportunity at {{Company}} and would like to express my interest in the position.
+
+{{JobPosting}}
+
+Thank you for your time and consideration.
+
+{{Signature}}</textarea>
+        </div>
+      </div>
+      <div class="drawer-foot">
+        <button class="btn" onclick="closeNewTemplate()">Cancel</button>
+        <button class="btn btn-primary" onclick="createNewTemplate()">Create Template</button>
+      </div>
+    </div>
+  </div>
+
   <!-- EDIT CONTACT SLIDE-OVER DRAWER -->
   <div id="editDrawer" class="drawer-backdrop" onclick="if(event.target===this) closeEdit()">
     <div class="drawer">
@@ -1218,6 +1338,7 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
       filter: "ALL",
       logFilter: "ALL",
       selectedTplId: null,
+      tplStage: "INITIAL",
       parsedBulkRows: [],
       pendingContactId: null,
       previewContactId: null,
@@ -1313,7 +1434,7 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
     });
 
     document.addEventListener("keydown", e => {
-      if (e.key === "Escape") { closePreview(); closeEdit(); }
+      if (e.key === "Escape") { closePreview(); closeEdit(); closeNewTemplate(); }
       if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) {
         e.preventDefault();
         switchView("pipeline");
@@ -1802,42 +1923,141 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
       reader.readAsDataURL(file);
     }
 
-    // Templates Master-Detail
+    // Templates Master-Detail with Folders + Initial / Follow-up 1 / Follow-up 2
     function renderTemplates() {
       const tpls = STATE.data.templates || [];
-      if (!tpls.length) return;
-      document.getElementById("tplList").innerHTML = tpls.map(t => `
-        <button class="tpl-item ${t.id === STATE.selectedTplId ? "active" : ""}" onclick="selectTemplate('${esc(t.id)}')">
-          <div style="font-weight:500;font-size:13px;">${esc(t.profile)}</div>
-          <div class="cell-sub">${esc(t.contactType)}</div>
-        </button>`).join("");
+      if (!tpls.length) {
+        document.getElementById("tplList").innerHTML = `<button class="btn btn-primary btn-sm" style="width:100%;" onclick="openNewTemplate()">+ New Folder / Template</button>`;
+        document.getElementById("tplEditor").innerHTML = `<div class="empty"><div class="empty-title">No templates yet</div><p>Create your first template folder to get started.</p></div>`;
+        return;
+      }
+
+      // Group templates by Profile folder
+      const folders = {};
+      tpls.forEach(t => {
+        const key = t.profile || "General";
+        if (!folders[key]) folders[key] = [];
+        folders[key].push(t);
+      });
+      const folderNames = Object.keys(folders);
+
+      let listHtml = `<button class="btn btn-primary btn-sm" style="width:100%;margin-bottom:8px;" onclick="openNewTemplate()">+ New Folder / Template</button>`;
+      folderNames.forEach(fname => {
+        listHtml += `<div class="tpl-folder-head"><span>${esc(fname)}</span><span>${folders[fname].length}</span></div>`;
+        folders[fname].forEach(t => {
+          listHtml += `<button class="tpl-item ${t.id === STATE.selectedTplId ? "active" : ""}" onclick="selectTemplate('${esc(t.id)}')">
+            <div style="font-weight:500;font-size:12.5px;">${esc(t.contactType)}</div>
+            <div class="cell-sub" style="font-family:ui-monospace,monospace;font-size:10.5px;">${esc(t.id)}</div>
+          </button>`;
+        });
+      });
+      document.getElementById("tplList").innerHTML = listHtml;
 
       const active = tpls.find(t => t.id === STATE.selectedTplId) || tpls[0];
-      const vars = ["{{FirstName}}", "{{Role}}", "{{Company}}", "{{JobPosting}}", "{{Signature}}"];
+      STATE.selectedTplId = active.id;
+      const stage = STATE.tplStage || "INITIAL";
+      const stageFields = stage === "FU1"
+        ? { subjLabel: "Follow-up 1 Subject", subj: active.followUp1Subject || "{{ThreadSubject}}", bodyLabel: "Follow-up 1 Body", body: active.followUp1Body || "" }
+        : stage === "FU2"
+          ? { subjLabel: "Follow-up 2 Subject", subj: active.followUp2Subject || "{{ThreadSubject}}", bodyLabel: "Follow-up 2 Body", body: active.followUp2Body || "" }
+          : { subjLabel: "Initial Subject", subj: active.subject || "", bodyLabel: "Initial Body", body: active.initialBody || "" };
+
+      const vars = ["{{FirstName}}", "{{Role}}", "{{Company}}", "{{JobPosting}}", "{{ThreadSubject}}", "{{Signature}}"];
       document.getElementById("tplEditor").innerHTML = `
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px;">
           <div>
             <div style="font-weight:600;font-size:15px;">${esc(active.profile)} · ${esc(active.contactType)}</div>
-            <div class="cell-sub" style="font-family:ui-monospace,monospace;">${esc(active.id)}</div>
+            <div class="cell-sub" style="font-family:ui-monospace,monospace;">${esc(active.id)} · Priority ${esc(active.priority || 100)} · ${active.active === "NO" ? "Inactive" : "Active"}</div>
           </div>
-          <button class="btn btn-primary btn-sm" onclick="saveTemplate('${esc(active.id)}')">Save Template</button>
+          <div style="display:flex;gap:6px;">
+            <button class="btn btn-danger btn-sm" onclick="deleteTemplate('${esc(active.id)}')">Delete</button>
+            <button class="btn btn-primary btn-sm" onclick="saveTemplate('${esc(active.id)}')">Save Template</button>
+          </div>
+        </div>
+        <div class="form-grid" style="grid-template-columns:1fr 1fr 100px 90px;gap:10px;">
+          <div><label class="field-label">Folder / Profile</label><input id="tplProfile" type="text" value="${esc(active.profile)}" /></div>
+          <div><label class="field-label">Contact Type</label>
+            <select id="tplContactType">
+              ${["Hiring Manager", "Founder / Co-founder", "Current Employee"].map(ct => `<option value="${esc(ct)}" ${active.contactType === ct ? "selected" : ""}>${esc(ct)}</option>`).join("")}
+            </select>
+          </div>
+          <div><label class="field-label">Active?</label>
+            <select id="tplActive"><option value="YES" ${active.active !== "NO" ? "selected" : ""}>YES</option><option value="NO" ${active.active === "NO" ? "selected" : ""}>NO</option></select>
+          </div>
+          <div><label class="field-label">Priority</label><input id="tplPriority" type="number" value="${esc(active.priority || 100)}" /></div>
+        </div>
+        <div class="tpl-stage-tabs">
+          <button class="tpl-stage-btn ${stage === "INITIAL" ? "active" : ""}" onclick="setTplStage('INITIAL')">Initial Email</button>
+          <button class="tpl-stage-btn ${stage === "FU1" ? "active" : ""}" onclick="setTplStage('FU1')">Follow-up 1</button>
+          <button class="tpl-stage-btn ${stage === "FU2" ? "active" : ""}" onclick="setTplStage('FU2')">Follow-up 2</button>
         </div>
         <div>
-          <label class="field-label">Subject</label>
-          <input id="tplSubj" type="text" value="${esc(active.subject)}" />
+          <label class="field-label">${stageFields.subjLabel}</label>
+          <input id="tplSubj" type="text" value="${esc(stageFields.subj)}" />
         </div>
         <div>
-          <label class="field-label">Initial Body</label>
-          <textarea id="tplBody" rows="11">${esc(active.initialBody)}</textarea>
+          <label class="field-label">${stageFields.bodyLabel}</label>
+          <textarea id="tplBody" rows="11">${esc(stageFields.body)}</textarea>
           <div class="var-chips" style="margin-top:8px;">
             ${vars.map(v => `<button class="var-chip" type="button" onclick="insertVar('${v}')">${v}</button>`).join("")}
           </div>
         </div>`;
     }
 
+    function setTplStage(stage) {
+      STATE.tplStage = stage;
+      renderTemplates();
+    }
+
     function selectTemplate(id) {
       STATE.selectedTplId = id;
       renderTemplates();
+    }
+
+    function openNewTemplate() {
+      const folders = [...new Set((STATE.data.templates || []).map(t => t.profile || "General"))];
+      document.getElementById("existingFoldersList").innerHTML = folders.map(f => `<option value="${esc(f)}"></option>`).join("");
+      document.getElementById("ntProfile").value = "";
+      document.getElementById("ntId").value = "";
+      document.getElementById("tplDrawer").classList.add("open");
+      setTimeout(() => document.getElementById("ntProfile").focus(), 60);
+    }
+
+    function closeNewTemplate() {
+      document.getElementById("tplDrawer").classList.remove("open");
+    }
+
+    async function createNewTemplate() {
+      const profile = document.getElementById("ntProfile").value.trim();
+      if (!profile) return showToast("Folder / Profile name is required.", "err");
+      try {
+        const res = await api("/api/templates", {
+          method: "POST",
+          body: JSON.stringify({
+            profile,
+            contactType: document.getElementById("ntContactType").value,
+            id: document.getElementById("ntId").value.trim(),
+            priority: Number(document.getElementById("ntPriority").value) || 100,
+            subject: document.getElementById("ntSubject").value,
+            initialBody: document.getElementById("ntBody").value
+          })
+        });
+        STATE.selectedTplId = res.template.id;
+        STATE.tplStage = "INITIAL";
+        closeNewTemplate();
+        showToast(`Created ${res.template.id} in "${res.template.profile}".`);
+        await loadBootstrap();
+      } catch (err) { showToast(err.message, "err"); }
+    }
+
+    async function deleteTemplate(id) {
+      if (!confirm(`Delete template ${id}?`)) return;
+      try {
+        await api(`/api/templates/${encodeURIComponent(id)}`, { method: "DELETE" });
+        STATE.selectedTplId = null;
+        showToast(`Deleted template ${id}.`);
+        await loadBootstrap();
+      } catch (err) { showToast(err.message, "err"); }
     }
 
     function insertVar(token) {
@@ -1850,11 +2070,25 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
     }
 
     async function saveTemplate(id) {
+      const stage = STATE.tplStage || "INITIAL";
+      const payload = {
+        profile: document.getElementById("tplProfile").value.trim(),
+        contactType: document.getElementById("tplContactType").value,
+        active: document.getElementById("tplActive").value,
+        priority: Number(document.getElementById("tplPriority").value) || 100
+      };
+      if (stage === "FU1") {
+        payload.followUp1Subject = document.getElementById("tplSubj").value;
+        payload.followUp1Body = document.getElementById("tplBody").value;
+      } else if (stage === "FU2") {
+        payload.followUp2Subject = document.getElementById("tplSubj").value;
+        payload.followUp2Body = document.getElementById("tplBody").value;
+      } else {
+        payload.subject = document.getElementById("tplSubj").value;
+        payload.initialBody = document.getElementById("tplBody").value;
+      }
       try {
-        await api(`/api/templates/${encodeURIComponent(id)}`, {
-          method: "PUT",
-          body: JSON.stringify({ subject: document.getElementById("tplSubj").value, initialBody: document.getElementById("tplBody").value })
-        });
+        await api(`/api/templates/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(payload) });
         showToast("Template saved.");
         loadBootstrap();
       } catch (err) { showToast(err.message, "err"); }

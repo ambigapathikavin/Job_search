@@ -972,21 +972,74 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, result.ok ? 200 : 400, result);
     }
 
-    // Update template
-    if (method === "PUT" && pathname.startsWith("/api/templates/")) {
-      const tplId = decodeURIComponent(pathname.slice("/api/templates/".length));
+    // Create new template (inside any existing or new Profile folder)
+    if (method === "POST" && pathname === "/api/templates") {
       const body = await readJsonBody(req);
+      const profile = String(body.profile || "").trim();
+      const contactType = normalizeContactType(body.contactType || "Hiring Manager") || "Hiring Manager";
+      if (!profile) return sendJson(res, 400, { ok: false, error: "Folder / Profile name is required." });
+
       const db = loadDb();
-      const tpl = db.templates.find((t) => t.id === tplId);
-      if (!tpl) return sendJson(res, 404, { ok: false, error: "Template not found." });
-      if (body.subject !== undefined) tpl.subject = String(body.subject);
-      if (body.initialBody !== undefined) tpl.initialBody = String(body.initialBody);
-      if (body.followUp1Body !== undefined) tpl.followUp1Body = String(body.followUp1Body);
-      if (body.followUp2Body !== undefined) tpl.followUp2Body = String(body.followUp2Body);
-      if (body.active !== undefined) tpl.active = String(body.active).toUpperCase() === "NO" ? "NO" : "YES";
-      addLog(db, { action: "SAVE_TEMPLATE", result: "OK", details: `Updated ${tplId}` });
+      let id = String(body.id || "").trim().toUpperCase().replace(/[^A-Z0-9_]+/g, "_");
+      if (!id) {
+        const pSlug = profile.toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_|_$/g, "") || "CUSTOM";
+        const cSlug = contactType.toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_|_$/g, "") || "ROLE";
+        id = `${pSlug}_${cSlug}_V1`;
+      }
+      if (db.templates.some((t) => t.id === id)) {
+        id = `${id}_${Date.now().toString().slice(-4)}`;
+      }
+
+      const tpl = {
+        id,
+        profile,
+        contactType,
+        active: String(body.active || "YES").toUpperCase() === "NO" ? "NO" : "YES",
+        priority: Number(body.priority) || 100,
+        subject: String(body.subject || "Application for {{Role}} at {{Company}}"),
+        initialBody: String(body.initialBody || "Hi {{FirstName}},\n\nI came across the {{Role}} opportunity at {{Company}}.\n\n{{JobPosting}}\n\n{{Signature}}"),
+        followUp1Subject: String(body.followUp1Subject || "{{ThreadSubject}}"),
+        followUp1Body: String(body.followUp1Body || "Hi {{FirstName}},\n\nFollowing up on my earlier email regarding the {{Role}} opportunity at {{Company}}.\n\n{{Signature}}"),
+        followUp2Subject: String(body.followUp2Subject || "{{ThreadSubject}}"),
+        followUp2Body: String(body.followUp2Body || "Hi {{FirstName}},\n\nFinal follow-up regarding the {{Role}} opportunity at {{Company}}.\n\n{{Signature}}")
+      };
+      db.templates.push(tpl);
+      addLog(db, { action: "CREATE_TEMPLATE", result: "OK", details: `Created ${tpl.id} in folder ${tpl.profile}` });
       saveDb(db);
-      return sendJson(res, 200, { ok: true, template: tpl });
+      return sendJson(res, 201, { ok: true, template: tpl });
+    }
+
+    // Update or delete template
+    if (pathname.startsWith("/api/templates/")) {
+      const tplId = decodeURIComponent(pathname.slice("/api/templates/".length));
+      const db = loadDb();
+      const idx = db.templates.findIndex((t) => t.id === tplId);
+      if (idx === -1) return sendJson(res, 404, { ok: false, error: "Template not found." });
+
+      if (method === "DELETE") {
+        const [removed] = db.templates.splice(idx, 1);
+        addLog(db, { action: "DELETE_TEMPLATE", result: "OK", details: `Deleted ${removed.id} (${removed.profile})` });
+        saveDb(db);
+        return sendJson(res, 200, { ok: true });
+      }
+
+      if (method === "PUT") {
+        const body = await readJsonBody(req);
+        const tpl = db.templates[idx];
+        if (body.profile !== undefined) tpl.profile = String(body.profile).trim() || tpl.profile;
+        if (body.contactType !== undefined) tpl.contactType = normalizeContactType(body.contactType) || tpl.contactType;
+        if (body.priority !== undefined) tpl.priority = Number(body.priority) || 100;
+        if (body.subject !== undefined) tpl.subject = String(body.subject);
+        if (body.initialBody !== undefined) tpl.initialBody = String(body.initialBody);
+        if (body.followUp1Subject !== undefined) tpl.followUp1Subject = String(body.followUp1Subject);
+        if (body.followUp1Body !== undefined) tpl.followUp1Body = String(body.followUp1Body);
+        if (body.followUp2Subject !== undefined) tpl.followUp2Subject = String(body.followUp2Subject);
+        if (body.followUp2Body !== undefined) tpl.followUp2Body = String(body.followUp2Body);
+        if (body.active !== undefined) tpl.active = String(body.active).toUpperCase() === "NO" ? "NO" : "YES";
+        addLog(db, { action: "SAVE_TEMPLATE", result: "OK", details: `Updated ${tplId}` });
+        saveDb(db);
+        return sendJson(res, 200, { ok: true, template: tpl });
+      }
     }
 
     // Reset retries / quota breaker
