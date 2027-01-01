@@ -807,15 +807,15 @@
       background: var(--surface);
       border-top: 1px solid var(--border);
       padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
-      grid-template-columns: repeat(6, 1fr);
-      gap: 2px;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 1px;
     }
     .mobile-tab {
       border: 0;
       background: transparent;
       color: var(--ink-muted);
       font: inherit;
-      font-size: 10.5px;
+      font-size: 9.5px;
       font-weight: 500;
       padding: 6px 2px;
       border-radius: 6px;
@@ -828,7 +828,116 @@
     .mobile-tab svg { width: 18px; height: 18px; }
     .mobile-tab.active { color: var(--ink); font-weight: 600; background: var(--surface-muted); }
 
-    /* Responsive */
+    /* Analytics Dashboard */
+    .dash-grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    .dash-grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    .dash-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      box-shadow: var(--shadow-sm);
+    }
+    .dash-card-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink);
+      margin: 0 0 2px;
+    }
+    .dash-card-sub {
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      margin: 0 0 14px;
+    }
+    .bar-row {
+      margin-bottom: 11px;
+    }
+    .bar-row:last-child { margin-bottom: 0; }
+    .bar-row-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      margin-bottom: 5px;
+      gap: 8px;
+    }
+    .bar-row-label {
+      color: var(--ink-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .bar-row-val {
+      font-weight: 600;
+      color: var(--ink);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .bar-track {
+      height: 8px;
+      background: var(--surface-muted);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .donut-wrap {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+      flex-wrap: wrap;
+    }
+    .donut-legend { display: grid; gap: 9px; flex: 1; min-width: 140px; }
+    .legend-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12.5px;
+      gap: 8px;
+    }
+    .legend-left { display: inline-flex; align-items: center; gap: 8px; color: var(--ink-secondary); }
+    .legend-swatch { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
+    .insight-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 10px;
+    }
+    .insight-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: var(--bg);
+      font-size: 12.5px;
+      color: var(--ink-secondary);
+      line-height: 1.4;
+    }
+    .insight-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: var(--indigo);
+      margin-top: 5px;
+      flex-shrink: 0;
+    }
+
+    @media (max-width: 900px) {
+      .dash-grid-2, .dash-grid-3 { grid-template-columns: 1fr; }
+    }
     @media (max-width: 900px) {
       .shell { grid-template-columns: 1fr; }
       aside.sidebar { display: none; }
@@ -897,6 +1006,12 @@
 
       <div class="nav-group">
         <div class="nav-label">Outreach</div>
+        <button class="nav-item" data-view="dashboard">
+          <span class="nav-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 3v18h18"/><path d="M7 14l4-4 4 4 5-6"/></svg>
+            Dashboard
+          </span>
+        </button>
         <button class="nav-item active" data-view="pipeline">
           <span class="nav-item-left">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18"/></svg>
@@ -992,6 +1107,54 @@
       </header>
 
       <div class="content">
+        <!-- DASHBOARD VIEW -->
+        <section id="view-dashboard" class="view">
+          <div class="metrics" id="dashKpis"></div>
+
+          <div class="dash-grid-2">
+            <div class="dash-card">
+              <h3 class="dash-card-title">Outreach Conversion Funnel</h3>
+              <p class="dash-card-sub">Stage-by-stage progression across your referral pipeline</p>
+              <div id="dashFunnel"></div>
+            </div>
+            <div class="dash-card">
+              <h3 class="dash-card-title">Pipeline Status Mix</h3>
+              <p class="dash-card-sub">Current distribution of all contacts by email outcome</p>
+              <div id="dashDonut"></div>
+            </div>
+          </div>
+
+          <div class="dash-card" style="margin-bottom:16px;">
+            <h3 class="dash-card-title">14-Day Activity Trend</h3>
+            <p class="dash-card-sub">Daily contacts added (slate) vs emails sent (indigo)</p>
+            <div id="dashTrend"></div>
+          </div>
+
+          <div class="dash-grid-3">
+            <div class="dash-card">
+              <h3 class="dash-card-title">By Contact Type</h3>
+              <p class="dash-card-sub">Decision-maker vs referral targeting</p>
+              <div id="dashContactTypes"></div>
+            </div>
+            <div class="dash-card">
+              <h3 class="dash-card-title">By Resume Type</h3>
+              <p class="dash-card-sub">Tailored attachment distribution</p>
+              <div id="dashResumeTypes"></div>
+            </div>
+            <div class="dash-card">
+              <h3 class="dash-card-title">Top Target Companies</h3>
+              <p class="dash-card-sub">Companies with the most contacts</p>
+              <div id="dashCompanies"></div>
+            </div>
+          </div>
+
+          <div class="dash-card">
+            <h3 class="dash-card-title">Analyst Insights</h3>
+            <p class="dash-card-sub">Auto-generated takeaways from your live outreach data</p>
+            <div class="insight-list" id="dashInsights"></div>
+          </div>
+        </section>
+
         <!-- PIPELINE VIEW -->
         <section id="view-pipeline" class="view active">
           <div class="metrics">
@@ -1303,6 +1466,10 @@ Thank you for your time and consideration.
   </div>
 
   <nav class="mobile-nav" aria-label="Mobile navigation">
+    <button class="mobile-tab" data-mview="dashboard" onclick="switchView('dashboard')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 3v18h18"/><path d="M7 14l4-4 4 4 5-6"/></svg>
+      <span>Stats</span>
+    </button>
     <button class="mobile-tab active" data-mview="pipeline" onclick="switchView('pipeline')">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18"/></svg>
       <span>Pipeline</span>
@@ -1346,6 +1513,7 @@ Thank you for your time and consideration.
     };
 
     const PAGE_META = {
+      dashboard: ["Analytics Dashboard", "Live outreach funnel, conversion rates, activity trends, and targeting insights."],
       pipeline: ["Pipeline", "Review contacts, assign resumes, preview, and send safely."],
       import: ["Add & Bulk Import", "Paste rows directly from Google Sheets or add a contact one by one."],
       resumes: ["Resumes", "Upload PDFs for Data Analyst, Data Scientist, and Default fallback."],
@@ -1463,6 +1631,7 @@ Thank you for your time and consideration.
         if (!STATE.selectedTplId && STATE.data.templates.length) STATE.selectedTplId = STATE.data.templates[0].id;
         renderChrome();
         renderDropdowns();
+        renderDashboard();
         renderContacts();
         renderResumes();
         if (!silent || STATE.view !== "templates") renderTemplates();
@@ -1550,6 +1719,176 @@ Thank you for your time and consideration.
       fillSelect("addResumeType", STATE.data.resumeTypes, true, "Legacy fallback (default)");
       fillSelect("edResumeType", STATE.data.resumeTypes, true, "Legacy fallback (default)");
       fillSelect("bulkDefResumeType", STATE.data.resumeTypes, true, "Legacy fallback (default)");
+    }
+
+    function renderBarList(items, color) {
+      if (!items.length) return `<div class="field-hint">No data yet.</div>`;
+      const max = Math.max(1, ...items.map(x => x.count));
+      const total = items.reduce((s, x) => s + x.count, 0) || 1;
+      return items.map(x => {
+        const w = Math.round((x.count / max) * 100);
+        const pct = Math.round((x.count / total) * 100);
+        return `<div class="bar-row">
+          <div class="bar-row-head">
+            <span class="bar-row-label" title="${esc(x.label)}">${esc(x.label)}</span>
+            <span class="bar-row-val">${x.count} <span style="color:var(--ink-muted);font-weight:400;">(${pct}%)</span></span>
+          </div>
+          <div class="bar-track"><div class="bar-fill" style="width:${w}%;background:${color};"></div></div>
+        </div>`;
+      }).join("");
+    }
+
+    function countBy(arr, getter) {
+      const map = {};
+      arr.forEach(item => {
+        const k = String(getter(item) || "Unspecified").trim() || "Unspecified";
+        map[k] = (map[k] || 0) + 1;
+      });
+      return Object.entries(map)
+        .map(([label, count]) => ({ label, count }))
+        .sort((a, b) => b.count - a.count);
+    }
+
+    function renderDashboard() {
+      if (!STATE.data) return;
+      const contacts = STATE.data.contacts || [];
+      const st = STATE.data.status;
+      const total = contacts.length;
+      const sent = st.counts.sent;
+      const queued = st.counts.queued;
+      const failed = st.counts.failed;
+      const replied = st.counts.replied;
+      const notSent = st.counts.notSent;
+      const fu1Sent = contacts.filter(c => Boolean(c.followUp1SentAt)).length;
+      const uniqueCompanies = new Set(contacts.map(c => String(c.company || "").trim().toLowerCase()).filter(Boolean)).size;
+      const sentPct = total ? ((sent / total) * 100).toFixed(1) : "0.0";
+      const replyRate = sent ? ((replied / sent) * 100).toFixed(1) : "0.0";
+
+      // 1. KPI strip
+      document.getElementById("dashKpis").innerHTML = `
+        <div class="metric"><div class="metric-label">Total Contacts</div><div class="metric-val">${total}</div><div class="field-hint">${uniqueCompanies} companies</div></div>
+        <div class="metric"><div class="metric-label">Sent Rate</div><div class="metric-val">${sentPct}%</div><div class="field-hint">${sent} of ${total} sent</div></div>
+        <div class="metric"><div class="metric-label">Reply Rate</div><div class="metric-val">${replyRate}%</div><div class="field-hint">${replied} replied</div></div>
+        <div class="metric"><div class="metric-label">Follow-ups Due</div><div class="metric-val">${st.counts.followUpsDue}</div><div class="field-hint">${fu1Sent} FU1 sent</div></div>
+        <div class="metric"><div class="metric-label">Daily Budget</div><div class="metric-val">${st.quota.used}/${st.quota.budget}</div><div class="field-hint">${st.quota.blocked ? "Paused today" : "Remaining: " + Math.max(0, st.quota.budget - st.quota.used)}</div></div>
+      `;
+
+      // 2. Conversion Funnel
+      const funnelBase = Math.max(1, total);
+      const funnelStages = [
+        { label: "Total Pipeline", count: total, color: "#18181b" },
+        { label: "Queued (Send? = Yes)", count: queued + sent, color: "#3f3f46" },
+        { label: "Emails Sent", count: sent, color: "#4f46e5" },
+        { label: "Follow-up 1 Sent", count: fu1Sent, color: "#6366f1" },
+        { label: "Replied", count: replied, color: "#16a34a" }
+      ];
+      document.getElementById("dashFunnel").innerHTML = funnelStages.map(s => {
+        const w = total ? Math.max(s.count ? 3 : 0, Math.round((s.count / funnelBase) * 100)) : 0;
+        const pct = total ? ((s.count / funnelBase) * 100).toFixed(1) : "0.0";
+        return `<div class="bar-row">
+          <div class="bar-row-head">
+            <span class="bar-row-label">${s.label}</span>
+            <span class="bar-row-val">${s.count} <span style="color:var(--ink-muted);font-weight:400;">(${pct}%)</span></span>
+          </div>
+          <div class="bar-track" style="height:11px;"><div class="bar-fill" style="width:${w}%;background:${s.color};"></div></div>
+        </div>`;
+      }).join("");
+
+      // 3. Status Donut Chart (pure SVG)
+      const donutSlices = [
+        { label: "Not Sent", count: notSent, color: "#d4d4d8" },
+        { label: "Sent (No Reply)", count: Math.max(0, sent - replied), color: "#4f46e5" },
+        { label: "Replied", count: replied, color: "#16a34a" },
+        { label: "Failed", count: failed, color: "#dc2626" }
+      ];
+      const r = 52, cx = 68, cy = 68, circ = 2 * Math.PI * r;
+      let offset = 0;
+      const svgArcs = total ? donutSlices.filter(s => s.count > 0).map(s => {
+        const frac = s.count / total;
+        const len = frac * circ;
+        const el = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${s.color}" stroke-width="18" stroke-dasharray="${len} ${circ - len}" stroke-dashoffset="${-offset}" transform="rotate(-90 ${cx} ${cy})" />`;
+        offset += len;
+        return el;
+      }).join("") : `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#e4e4e7" stroke-width="18" />`;
+
+      document.getElementById("dashDonut").innerHTML = `<div class="donut-wrap">
+        <svg width="136" height="136" viewBox="0 0 136 136" aria-label="Status mix chart">
+          ${svgArcs}
+          <text x="${cx}" y="${cy - 2}" text-anchor="middle" font-size="22" font-weight="700" fill="#09090b">${total}</text>
+          <text x="${cx}" y="${cy + 14}" text-anchor="middle" font-size="10.5" fill="#71717a">CONTACTS</text>
+        </svg>
+        <div class="donut-legend">
+          ${donutSlices.map(s => `<div class="legend-item">
+            <span class="legend-left"><span class="legend-swatch" style="background:${s.color};"></span>${s.label}</span>
+            <strong style="font-variant-numeric:tabular-nums;">${s.count}</strong>
+          </div>`).join("")}
+        </div>
+      </div>`;
+
+      // 4. 14-day Activity Trend (pure SVG bar chart)
+      const days = [];
+      for (let i = 13; i >= 0; i--) {
+        const d = new Date();
+        d.setDate(d.getDate() - i);
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+        days.push({ key, label: `${d.getDate()}/${d.getMonth() + 1}`, added: 0, sent: 0 });
+      }
+      const dayMap = {};
+      days.forEach(d => { dayMap[d.key] = d; });
+      contacts.forEach(c => {
+        if (c.createdAt) {
+          const k = String(c.createdAt).slice(0, 10);
+          if (dayMap[k]) dayMap[k].added++;
+        }
+        if (c.sentAt) {
+          const k = String(c.sentAt).slice(0, 10);
+          if (dayMap[k]) dayMap[k].sent++;
+        }
+      });
+      const maxDay = Math.max(1, ...days.map(d => Math.max(d.added, d.sent)));
+      const chartW = 700, chartH = 148, padB = 24, plotH = chartH - padB - 10;
+      const groupW = chartW / days.length;
+      const bars = days.map((d, idx) => {
+        const gx = idx * groupW + 6;
+        const bw = Math.max(6, (groupW - 16) / 2);
+        const ah = Math.round((d.added / maxDay) * plotH);
+        const sh = Math.round((d.sent / maxDay) * plotH);
+        return `
+          <rect x="${gx}" y="${10 + plotH - ah}" width="${bw}" height="${Math.max(d.added ? 3 : 0, ah)}" rx="2" fill="#cbd5e1"><title>${d.label}: ${d.added} added</title></rect>
+          <rect x="${gx + bw + 2}" y="${10 + plotH - sh}" width="${bw}" height="${Math.max(d.sent ? 3 : 0, sh)}" rx="2" fill="#4f46e5"><title>${d.label}: ${d.sent} sent</title></rect>
+          <text x="${idx * groupW + groupW / 2}" y="${chartH - 6}" text-anchor="middle" font-size="9.5" fill="#71717a">${idx % 2 === 0 || idx === 13 ? d.label : ""}</text>
+        `;
+      }).join("");
+      document.getElementById("dashTrend").innerHTML = `<svg viewBox="0 0 ${chartW} ${chartH}" style="width:100%;height:auto;display:block;">
+        <line x1="0" y1="${10 + plotH}" x2="${chartW}" y2="${10 + plotH}" stroke="#e4e4e7" />
+        ${bars}
+      </svg>`;
+
+      // 5. Breakdown bars
+      document.getElementById("dashContactTypes").innerHTML = renderBarList(countBy(contacts, c => c.contactType), "#18181b");
+      document.getElementById("dashResumeTypes").innerHTML = renderBarList(countBy(contacts, c => c.resumeType || "Default"), "#4f46e5");
+      document.getElementById("dashCompanies").innerHTML = renderBarList(countBy(contacts, c => c.company).slice(0, 6), "#3f3f46");
+
+      // 6. Auto-generated Analyst Insights
+      const insights = [];
+      if (!total) {
+        insights.push("Your pipeline is empty — import contacts via Bulk Paste or Manual Add to populate analytics.");
+      } else {
+        const topCo = countBy(contacts, c => c.company)[0];
+        if (topCo) insights.push(`Top target company: ${topCo.label} (${topCo.count} contact${topCo.count === 1 ? "" : "s"}).`);
+        if (queued > 0) insights.push(`${queued} contact${queued === 1 ? " is" : "s are"} queued and waiting to be sent within your ${st.quota.budget}/day budget.`);
+        if (failed > 0) insights.push(`${failed} send attempt${failed === 1 ? "" : "s"} failed — review Activity Log or reset retry timers.`);
+        if (st.counts.followUpsDue > 0) insights.push(`${st.counts.followUpsDue} follow-up${st.counts.followUpsDue === 1 ? " is" : "s are"} due now.`);
+        if (sent === 0 && total > 0) insights.push("No outreach sent yet — preview a contact first and verify your SMTP settings before enabling Live Send.");
+        if (sent > 0) insights.push(`Current reply rate is ${replyRate}% across ${sent} sent email${sent === 1 ? "" : "s"}.`);
+      }
+      if (!st.smtpConfigured) insights.push("Gmail SMTP is not configured yet — add your App Password under Settings.");
+      if (st.dryRun) insights.push("Dry Run mode is ON — sends are simulated safely until switched off.");
+      if (st.storageMode === "supabase") insights.push("Cloud DB synced — analytics reflect live persistent data across all your devices.");
+
+      document.getElementById("dashInsights").innerHTML = insights.map(t =>
+        `<div class="insight-item"><span class="insight-dot"></span><span>${esc(t)}</span></div>`
+      ).join("");
     }
 
     function renderContacts() {
