@@ -1200,7 +1200,6 @@
           <div class="mode-switch">
             <button id="impTabBulk" class="active" onclick="setImportMode('bulk')">Bulk Paste (Sheets / CSV)</button>
             <button id="impTabSingle" onclick="setImportMode('single')">Manual Add (1 Contact)</button>
-            <button id="impTabPost" onclick="setImportMode('post')">From LinkedIn Post</button>
           </div>
 
           <!-- Bulk Paste Panel -->
@@ -1270,39 +1269,6 @@ Beta AI	Data Scientist	Arjun Nair	Founder / Co-founder	arjun@beta.ai	https://bet
               <table>
                 <thead><tr><th>#</th><th>Company</th><th>Role</th><th>Contact</th><th>Type</th><th>Email</th><th>Resume</th><th>Check</th></tr></thead>
                 <tbody id="bulkBody"></tbody>
-              </table>
-            </div>
-          </div>
-
-          <!-- LinkedIn Post Extractor Panel -->
-          <div id="impPanelPost" class="panel panel-pad" style="display:none;">
-            <div style="margin-bottom:12px;">
-              <div style="font-weight:600; font-size:14.5px;">Paste LinkedIn Post(s) — Auto-Extract Hiring Email, Role &amp; Company</div>
-              <div class="field-hint" style="margin-top:2px;">Copy any hiring post where someone says "send your resume to ..." and paste below. Multiple emails are extracted automatically — review &amp; edit before adding.</div>
-            </div>
-            <textarea id="postPasteInput" rows="7" placeholder="Paste a LinkedIn hiring post here...
-Example:
-We are hiring a Data Analyst at Acme Analytics!
-Skills: SQL, Python, Power BI.
-Send your resume to priya.sharma@acmeanalytics.com
-Apply here: https://acmeanalytics.com/careers/data-analyst" oninput="parseLinkedInPost()"></textarea>
-            <div class="form-grid-4" style="margin-top:12px;">
-              <div><label class="field-label">Company (override)</label><input id="postCompany" type="text" placeholder="Auto-detected" oninput="parseLinkedInPost()" /></div>
-              <div><label class="field-label">Role (override)</label><input id="postRole" type="text" placeholder="Auto-detected" oninput="parseLinkedInPost()" /></div>
-              <div><label class="field-label">Resume Type</label><select id="postResumeType" onchange="parseLinkedInPost()"></select></div>
-              <div><label class="field-label">Queue for Send?</label><select id="postSendFlag" onchange="parseLinkedInPost()"><option value="No">Review first (Send? = No)</option><option value="Yes">Ready to send (Send? = Yes)</option></select></div>
-            </div>
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:14px;flex-wrap:wrap;">
-              <span id="postSummary" class="field-hint"></span>
-              <div style="display:flex;gap:8px;">
-                <button class="btn" onclick="document.getElementById('postPasteInput').value=''; document.getElementById('postCompany').value=''; document.getElementById('postRole').value=''; parseLinkedInPost();">Clear</button>
-                <button class="btn btn-primary" id="btnImportPost" onclick="importExtractedPost()" disabled>Add 0 Extracted Contacts</button>
-              </div>
-            </div>
-            <div class="table-wrap" id="postWrap" style="display:none;margin-top:12px;border:1px solid var(--border);border-radius:var(--radius-sm);">
-              <table>
-                <thead><tr><th>Email</th><th>Name</th><th>Company</th><th>Role</th><th>Contact Type</th><th>Resume</th><th>Profile</th></tr></thead>
-                <tbody id="postBody"></tbody>
               </table>
             </div>
           </div>
@@ -1551,8 +1517,7 @@ Thank you for your time and consideration.
       parsedBulkRows: [],
       pendingContactId: null,
       previewContactId: null,
-      editContactId: null,
-      extractedPostRows: []
+      editContactId: null
     };
 
     const PAGE_META = {
@@ -1584,7 +1549,7 @@ Thank you for your time and consideration.
       {
         title: "Safety & Sending Limits",
         desc: "Protect your Gmail account from accidental sends and rate limits.",
-        keys: ["Dry Run", "Send Initial Emails", "Daily Gmail Send Budget", "Max Initial Emails Per Run", "Max Follow-ups Per Run", "Company Cooldown Days", "Blocked Recipient Emails", "Retry Failed Emails", "Retry Delay Hours", "Send Window Enabled", "Send Window Start Hour", "Send Window End Hour"]
+        keys: ["Dry Run", "Send Initial Emails", "Daily Gmail Send Budget", "Max Initial Emails Per Run", "Max Follow-ups Per Run", "Company Cooldown Days", "Blocked Recipient Emails", "Retry Failed Emails", "Retry Delay Hours", "Timezone", "Send Window Enabled", "Send Window Start Hour", "Send Window End Hour"]
       },
       {
         title: "Follow-ups & Templates",
@@ -1662,10 +1627,8 @@ Thank you for your time and consideration.
     function setImportMode(mode) {
       document.getElementById("impTabBulk").classList.toggle("active", mode === "bulk");
       document.getElementById("impTabSingle").classList.toggle("active", mode === "single");
-      document.getElementById("impTabPost").classList.toggle("active", mode === "post");
       document.getElementById("impPanelBulk").style.display = mode === "bulk" ? "block" : "none";
       document.getElementById("impPanelSingle").style.display = mode === "single" ? "block" : "none";
-      document.getElementById("impPanelPost").style.display = mode === "post" ? "block" : "none";
     }
 
     async function loadBootstrap(silent = false) {
@@ -1762,7 +1725,6 @@ Thank you for your time and consideration.
       fillSelect("bulkDefProfile", STATE.data.profiles, false);
       fillSelect("addResumeType", STATE.data.resumeTypes, true, "Legacy fallback (default)");
       fillSelect("edResumeType", STATE.data.resumeTypes, true, "Legacy fallback (default)");
-      fillSelect("postResumeType", STATE.data.resumeTypes, true, "Auto-detect from role");
       fillSelect("bulkDefResumeType", STATE.data.resumeTypes, true, "Legacy fallback (default)");
     }
 
@@ -2159,123 +2121,6 @@ Thank you for your time and consideration.
         });
         showToast("Contact added to pipeline.");
         ["addCompany", "addRole", "addName", "addEmail", "addUrl", "addNotes", "addScheduledAt"].forEach(id => document.getElementById(id).value = "");
-        await loadBootstrap();
-        switchView("pipeline");
-      } catch (err) { showToast(err.message, "err"); }
-    }
-
-    // LinkedIn Post Email & Details Extractor
-    function guessNameFromEmail(email) {
-      const local = String(email || "").split("@")[0] || "";
-      if (/^(hr|careers|jobs|talent|recruit|hiring|info|contact|admin|hello|team|apply|resume)/i.test(local)) return "Hiring Team";
-      const cleaned = local.replace(/[._-]+/g, " ").replace(/\d+/g, "").trim();
-      if (!cleaned) return "Hiring Team";
-      return cleaned.split(/\s+/).map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(" ");
-    }
-
-    function guessCompanyFromEmail(email) {
-      const domain = (String(email || "").split("@")[1] || "").toLowerCase();
-      if (!domain || /(gmail|yahoo|outlook|hotmail|icloud|protonmail|zoho)\./.test(domain)) return "";
-      const base = domain.split(".")[0].replace(/[-_]+/g, " ").trim();
-      return base ? base.split(/\s+/).map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(" ") : "";
-    }
-
-    function parseLinkedInPost() {
-      const text = document.getElementById("postPasteInput").value || "";
-      const overrideCompany = document.getElementById("postCompany").value.trim();
-      const overrideRole = document.getElementById("postRole").value.trim();
-      const overrideRT = document.getElementById("postResumeType").value;
-      const sendFlag = document.getElementById("postSendFlag").value;
-
-      const emailMatches = [...new Set((text.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g) || []).map(e => e.toLowerCase()))];
-      const urlMatch = text.match(/https?:\/\/[^\s)>"']+/);
-      const jobUrl = urlMatch ? urlMatch[0].replace(/[.,;]+$/, "") : "";
-
-      // Role detection
-      let detectedRole = "";
-      const rolePatterns = [
-        /(?:hiring|looking for|seeking|opening for|vacancy for|role\s*[:\-]|position\s*[:\-])\s*(?:a|an|for)?\s*([A-Za-z][A-Za-z0-9 /&+\-]{2,45}?)(?:\s+(?:at|in|with|for|@|\||[-–—]|\n|\.|!))/i,
-        /\b(Senior\s+)?(Data Scientist|Data Analyst|Business Analyst|BI Analyst|Analytics Engineer|ML Engineer|Machine Learning Engineer|Data Engineer|Research Analyst)\b/i
-      ];
-      for (const p of rolePatterns) {
-        const m = text.match(p);
-        if (m && m[1]) {
-          detectedRole = (m[2] ? ((m[1] || "") + m[2]) : m[1]).replace(/\s+/g, " ").trim();
-          break;
-        }
-      }
-
-      // Company detection
-      let detectedCompany = "";
-      const coMatch = text.match(/(?:hiring|opening|role|position|opportunity|join(?:\s+our\s+team)?)\s+(?:[A-Za-z0-9 /&+\-]{0,30}?\s+)?(?:at|@)\s+([A-Z][A-Za-z0-9&.'\- ]{1,35}?)(?:[.,!|\n\r]|\s+(?:is|are|in|for|we|located|remote|hybrid))/);
-      if (coMatch && coMatch[1]) detectedCompany = coMatch[1].trim();
-
-      const lower = text.toLowerCase();
-      const autoRT = /data scien|machine learning|\bml\b|\bai\b|deep learning|nlp/.test(lower + " " + detectedRole.toLowerCase())
-        ? "DATA SCIENTIST"
-        : /analyst|power bi|tableau|excel|sql|bi\b/.test(lower + " " + detectedRole.toLowerCase())
-          ? "DATA ANALYST"
-          : "";
-      const autoProfile = /agri|farm|crop|soil|kisan|seed|dairy|fertiliz/.test(lower)
-        ? "Agriculture"
-        : /data scien|machine learning|\bml\b|\bai\b/.test(lower + " " + detectedRole.toLowerCase())
-          ? "Data Scientist"
-          : "General";
-
-      const rows = emailMatches.map(email => {
-        const isGeneric = /^(hr|careers|jobs|talent|recruit|hiring|info|contact|apply|resume)/i.test(email.split("@")[0]);
-        const contactType = /\b(founder|co-founder|cofounder|ceo|cto)\b/i.test(text) && !isGeneric
-          ? "Founder / Co-founder"
-          : "Hiring Manager";
-        return {
-          company: overrideCompany || detectedCompany || guessCompanyFromEmail(email) || "",
-          role: overrideRole || detectedRole || "",
-          contactName: guessNameFromEmail(email),
-          contactType,
-          email,
-          jobUrl,
-          resumeType: overrideRT || autoRT,
-          templateProfile: autoProfile,
-          send: sendFlag,
-          notes: "Extracted from LinkedIn post"
-        };
-      });
-
-      STATE.extractedPostRows = rows;
-      const btn = document.getElementById("btnImportPost");
-      const valid = rows.filter(r => r.email && r.company && r.role).length;
-      btn.textContent = `Add ${valid} Extracted Contact${valid === 1 ? "" : "s"}`;
-      btn.disabled = valid === 0;
-      document.getElementById("postSummary").textContent = !text.trim()
-        ? ""
-        : !emailMatches.length
-          ? "No email address found in this post."
-          : `Found ${emailMatches.length} email(s) · ${valid} complete` + (valid < emailMatches.length ? " — fill Company / Role above to complete." : ".");
-
-      const wrap = document.getElementById("postWrap");
-      wrap.style.display = rows.length ? "block" : "none";
-      document.getElementById("postBody").innerHTML = rows.map(r => `
-        <tr>
-          <td class="cell-main">${esc(r.email)}</td>
-          <td>${esc(r.contactName)}</td>
-          <td>${r.company ? esc(r.company) : '<span class="tag failed">Add company</span>'}</td>
-          <td>${r.role ? esc(r.role) : '<span class="tag failed">Add role</span>'}</td>
-          <td class="cell-sub">${esc(r.contactType)}</td>
-          <td class="cell-sub">${esc(r.resumeType || "Default")}</td>
-          <td class="cell-sub">${esc(r.templateProfile)}</td>
-        </tr>`).join("");
-    }
-
-    async function importExtractedPost() {
-      const rows = (STATE.extractedPostRows || []).filter(r => r.email && r.company && r.role);
-      if (!rows.length) return;
-      try {
-        const res = await api("/api/contacts/bulk", { method: "POST", body: JSON.stringify({ rows, skipDuplicates: true }) });
-        showToast(`Added ${res.added} contact(s) from LinkedIn post. Skipped ${res.skipped}.`);
-        document.getElementById("postPasteInput").value = "";
-        document.getElementById("postCompany").value = "";
-        document.getElementById("postRole").value = "";
-        parseLinkedInPost();
         await loadBootstrap();
         switchView("pipeline");
       } catch (err) { showToast(err.message, "err"); }

@@ -12,6 +12,7 @@ const {
   readPdfBuffer,
   hashPassword,
   verifyPassword,
+  encryptSecret,
   isRemoteDbEnabled,
   getCompanyCooldownWarnings,
   buildCsvExport,
@@ -99,6 +100,33 @@ function safePasswordEqual(input, expected) {
   return crypto.timingSafeEqual(a, b);
 }
 
+// Per-contact in-flight lock to prevent duplicate sends from concurrent manual + scheduler calls
+const inFlightContactIds = new Set();
+
+// Per-IP sliding-window login rate limiter (max 5 failed attempts per 15 min)
+const loginAttempts = new Map();
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const LOGIN_MAX_FAILS = 5;
+
+function getClientIp(req) {
+  const fwd = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
+  return fwd || req.socket.remoteAddress || "unknown";
+}
+
+function checkLoginRateLimit(ip) {
+  const now = Date.now();
+  const list = (loginAttempts.get(ip) || []).filter((t) => now - t < LOGIN_WINDOW_MS);
+  loginAttempts.set(ip, list);
+  return list.length < LOGIN_MAX_FAILS;
+}
+
+function recordLoginFailure(ip) {
+  const now = Date.now();
+  const list = (loginAttempts.get(ip) || []).filter((t) => now - t < LOGIN_WINDOW_MS);
+  list.push(now);
+  loginAttempts.set(ip, list);
+}
+
 // Built-in background scheduler state (zero dependency on Apps Script / Google Sheets)
 const SCHEDULER_STATE = {
   running: false,
@@ -168,17 +196,21 @@ async function runSchedulerTick(reason = "AUTO") {
         try {
           const rep = await checkGmailReplies({ user: smtpUser, pass: smtpPass, contacts: pendingReply, maxChecks: 10 });
           const nowIso = new Date().toISOString();
+          const freshDb = loadDb();
           for (const rid of rep.repliedIds) {
-            const target = db.contacts.find((c) => c.id === rid);
-            if (target) {
+            const target = freshDb.contacts.find((c) => c.id === rid);
+            if (target && target.replyStatus !== "REPLIED") {
               target.replyStatus = "REPLIED";
               target.repliedAt = target.repliedAt || nowIso;
               repliesFound++;
-              addLog(db, { action: "AUTO_REPLY_DETECTED", contactId: target.id, company: target.company, role: target.role, email: target.email, result: "OK", details: "Reply found in Gmail INBOX; follow-ups stopped." });
+              addLog(freshDb, { action: "AUTO_REPLY_DETECTED", contactId: target.id, company: target.company, role: target.role, email: target.email, result: "OK", details: "Reply found in Gmail INBOX; follow-ups stopped." });
             }
           }
+          if (repliesFound > 0) saveDb(freshDb);
         } catch (imapErr) {
-          addLog(db, { action: "CHECK_REPLIES", result: "SKIPPED", error: imapErr.message, details: "IMAP reply check skipped; scheduler continued." });
+          const freshDb = loadDb();
+          addLog(freshDb, { action: "CHECK_REPLIES", result: "SKIPPED", error: imapErr.message, details: "IMAP reply check skipped; scheduler continued." });
+          saveDb(freshDb);
         }
       }
     }
@@ -202,7 +234,7 @@ async function runSchedulerTick(reason = "AUTO") {
       }
       if (!stage) continue;
       fuAttempted++;
-      const r = await processSendOne(db, c, stage);
+      const r = await processSendOne(c.id, stage);
       if (r.ok) fuSent++;
     }
 
@@ -217,13 +249,14 @@ async function runSchedulerTick(reason = "AUTO") {
       if (!isContactDueNow(c, nowMs)) continue;
       if (c.emailStatus === "FAILED" && (!retryEnabled || !isRetryAllowed(db, `INITIAL:${c.id}`))) continue;
       initAttempted++;
-      const r = await processSendOne(db, c, "INITIAL");
+      const r = await processSendOne(c.id, "INITIAL");
       if (r.ok) initSent++;
     }
 
     SCHEDULER_STATE.lastResult = `Tick OK — Initial: ${initSent}/${initAttempted}, Follow-ups: ${fuSent}/${fuAttempted}, Replies: ${repliesFound}`;
-    addLog(db, { action: "SCHEDULER_TICK", result: "OK", details: SCHEDULER_STATE.lastResult });
-    saveDb(db);
+    const finalDb = loadDb();
+    addLog(finalDb, { action: "SCHEDULER_TICK", result: "OK", details: SCHEDULER_STATE.lastResult });
+    saveDb(finalDb);
     return { ok: true, initialSent: initSent, followUpsSent: fuSent, message: SCHEDULER_STATE.lastResult };
   } catch (err) {
     SCHEDULER_STATE.lastResult = "Error: " + String(err && err.message || err);
@@ -356,165 +389,188 @@ function isRetryAllowed(db, key) {
   return Date.now() - Number(last) >= delayHours * 3600000;
 }
 
-async function processSendOne(db, contact, stage = "INITIAL") {
-  const isInitial = stage === "INITIAL";
-  if (isInitial && contact.emailStatus === "SENT") {
-    return { ok: false, error: "This contact is already marked SENT." };
+async function processSendOne(contactId, stage = "INITIAL") {
+  const id = Number(contactId);
+  if (inFlightContactIds.has(id)) {
+    return { ok: false, error: "This contact is already being sent right now. Please wait." };
   }
-  if (!isInitial && contact.replyStatus === "REPLIED") {
-    return { ok: false, error: "Contact has already replied; follow-up skipped." };
-  }
-  if (!isWithinSendWindow(db)) {
-    const start = getSettingNum(db, "Send Window Start Hour", 10);
-    const end = getSettingNum(db, "Send Window End Hour", 17);
-    return { ok: false, error: `Outside sending window (${start}:00 - ${end}:00).` };
-  }
-  if (isInitial && !getSettingBool(db, "Send Initial Emails", true)) {
-    return { ok: false, error: "Send Initial Emails is disabled in RC Settings." };
-  }
-
-  const validation = validateContact(db, contact);
-  if (!validation.ok) {
-    addLog(db, {
-      action: stage,
-      contactId: contact.id,
-      company: contact.company,
-      role: contact.role,
-      email: contact.email,
-      result: "SKIPPED",
-      error: validation.errors.join("; ")
-    });
-    return { ok: false, error: validation.errors.join("; ") };
-  }
-
-  if (isInitial) {
-    const key = contactKey(contact);
-    const dup = db.contacts.find((other) => other.id !== contact.id && contactKey(other) === key);
-    if (dup) {
-      return { ok: false, error: `Duplicate Job + Email exists (contact #${dup.id}).` };
-    }
-  }
-
-  const dryRun = getSettingBool(db, "Dry Run", true);
-  const rendered = renderEmail(db, contact, stage);
-  let resume = null;
-  if (isInitial) {
-    resume = resolveResume(db, contact);
-  }
-
-  if (dryRun) {
-    addLog(db, {
-      action: stage,
-      contactId: contact.id,
-      company: contact.company,
-      role: contact.role,
-      email: validation.email,
-      result: "DRY_RUN",
-      details: `Dry Run validated | Profile: ${rendered.templateProfile}` +
-        (resume ? ` | Resume: ${resume.fileName} (${resume.source})` : "")
-    });
-    saveDb(db);
-    return {
-      ok: true,
-      mode: "DRY_RUN",
-      message: `Dry Run passed for ${validation.email}` +
-        (resume ? ` with ${resume.fileName} (${resume.source})` : "") +
-        `. Nothing was sent.`
-    };
-  }
-
-  const quota = getDailyQuota(db);
-  if (quota.blocked) {
-    return { ok: false, error: "Daily quota circuit breaker is ACTIVE: " + (quota.blockedReason || "blocked today") };
-  }
-  if (quota.used >= quota.budget) {
-    return { ok: false, error: `Daily send budget reached (${quota.used} / ${quota.budget}).` };
-  }
-
-  const smtpUser = getSetting(db, "SMTP User", "") || getSetting(db, "My Email", "");
-  const smtpPass = getSetting(db, "SMTP App Password", "");
-  const smtpHost = getSetting(db, "SMTP Host", "smtp.gmail.com");
-  const smtpPort = Number(getSettingNum(db, "SMTP Port", 465));
-  const fromName = getSetting(db, "My Name", "");
-  const fromEmail = getSetting(db, "My Email", "") || smtpUser;
-
-  const attachment = resume
-    ? { fileName: resume.fileName, mimeType: "application/pdf", buffer: await readPdfBuffer(resume.storedName) }
-    : null;
-  if (resume && (!attachment || !attachment.buffer)) {
-    return { ok: false, error: `Resume file "${resume.fileName}" could not be loaded from storage.` };
-  }
+  inFlightContactIds.add(id);
 
   try {
-    const result = await sendSmtpEmail({
-      host: smtpHost,
-      port: smtpPort,
-      user: smtpUser,
-      pass: smtpPass,
-      fromName,
-      fromEmail,
-      toEmail: validation.email,
-      subject: rendered.subject,
-      plainBody: rendered.plainBody,
-      htmlBody: rendered.htmlBody,
-      attachment,
-      inReplyTo: !isInitial ? contact.messageId : undefined,
-      references: !isInitial ? contact.messageId : undefined
-    });
+    const db = loadDb();
+    const contact = db.contacts.find((x) => x.id === id);
+    if (!contact) return { ok: false, error: "Contact not found." };
 
-    db.quota.count = quota.used + 1;
-    const nowIso = new Date().toISOString();
+    const isInitial = stage === "INITIAL";
+    if (isInitial && contact.emailStatus === "SENT") {
+      return { ok: false, error: "This contact is already marked SENT." };
+    }
+    if (!isInitial && contact.replyStatus === "REPLIED") {
+      return { ok: false, error: "Contact has already replied; follow-up skipped." };
+    }
+    if (!isWithinSendWindow(db)) {
+      const start = getSettingNum(db, "Send Window Start Hour", 10);
+      const end = getSettingNum(db, "Send Window End Hour", 17);
+      return { ok: false, error: `Outside sending window (${start}:00 - ${end}:00 ${getSetting(db, "Timezone", "Asia/Kolkata")}).` };
+    }
+    if (isInitial && !getSettingBool(db, "Send Initial Emails", true)) {
+      return { ok: false, error: "Send Initial Emails is disabled in RC Settings." };
+    }
+
+    const validation = validateContact(db, contact);
+    if (!validation.ok) {
+      addLog(db, {
+        action: stage,
+        contactId: contact.id,
+        company: contact.company,
+        role: contact.role,
+        email: contact.email,
+        result: "SKIPPED",
+        error: validation.errors.join("; ")
+      });
+      saveDb(db);
+      return { ok: false, error: validation.errors.join("; ") };
+    }
+
     if (isInitial) {
-      contact.send = "Yes";
-      contact.emailStatus = "SENT";
-      contact.sentAt = nowIso;
-      contact.messageId = result.messageId;
-      contact.initialSubject = rendered.subject;
-      contact.replyStatus = contact.replyStatus || "No Reply";
-      contact.followUp1 = "Yes";
-      contact.followUp2 = "Yes";
-    } else if (stage === "FOLLOW_UP_1") {
-      contact.followUp1SentAt = nowIso;
-    } else if (stage === "FOLLOW_UP_2") {
-      contact.followUp2SentAt = nowIso;
+      const key = contactKey(contact);
+      const dup = db.contacts.find((other) => other.id !== contact.id && contactKey(other) === key);
+      if (dup) {
+        return { ok: false, error: `Duplicate Job + Email exists (contact #${dup.id}).` };
+      }
     }
-    delete db.retryTimestamps[`${stage}:${contact.id}`];
 
-    addLog(db, {
-      action: stage,
-      contactId: contact.id,
-      company: contact.company,
-      role: contact.role,
-      email: validation.email,
-      result: "SENT",
-      details: `Message-ID: ${result.messageId} | Profile: ${rendered.templateProfile}` +
-        (resume ? ` | Resume: ${resume.fileName}` : "")
-    });
-    saveDb(db);
-    return {
-      ok: true,
-      mode: "SENT",
-      message: `Sent ${stage} to ${validation.email}` + (resume ? ` with ${resume.fileName}` : "") + "."
-    };
-  } catch (err) {
-    const msg = String(err && err.message || err);
-    if (/quota|rate limit|daily limit|too many|limit exceeded/i.test(msg)) {
-      db.quota.blockedDate = todayKey();
-      db.quota.blockedReason = msg.slice(0, 300);
+    const dryRun = getSettingBool(db, "Dry Run", true);
+    const rendered = renderEmail(db, contact, stage);
+    let resume = null;
+    if (isInitial) {
+      resume = resolveResume(db, contact);
     }
-    if (isInitial) contact.emailStatus = "FAILED";
-    db.retryTimestamps[`${stage}:${contact.id}`] = Date.now();
-    addLog(db, {
-      action: stage,
-      contactId: contact.id,
-      company: contact.company,
-      role: contact.role,
-      email: validation.email,
-      result: "FAILED",
-      error: msg
-    });
-    saveDb(db);
-    return { ok: false, error: msg };
+
+    if (dryRun) {
+      addLog(db, {
+        action: stage,
+        contactId: contact.id,
+        company: contact.company,
+        role: contact.role,
+        email: validation.email,
+        result: "DRY_RUN",
+        details: `Dry Run validated | Profile: ${rendered.templateProfile}` +
+          (resume ? ` | Resume: ${resume.fileName} (${resume.source})` : "")
+      });
+      saveDb(db);
+      return {
+        ok: true,
+        mode: "DRY_RUN",
+        message: `Dry Run passed for ${validation.email}` +
+          (resume ? ` with ${resume.fileName} (${resume.source})` : "") +
+          `. Nothing was sent.`
+      };
+    }
+
+    const quota = getDailyQuota(db);
+    if (quota.blocked) {
+      return { ok: false, error: "Daily quota circuit breaker is ACTIVE: " + (quota.blockedReason || "blocked today") };
+    }
+    if (quota.used >= quota.budget) {
+      return { ok: false, error: `Daily send budget reached (${quota.used} / ${quota.budget}).` };
+    }
+
+    const smtpUser = getSetting(db, "SMTP User", "") || getSetting(db, "My Email", "");
+    const smtpPass = getSetting(db, "SMTP App Password", "");
+    const smtpHost = getSetting(db, "SMTP Host", "smtp.gmail.com");
+    const smtpPort = Number(getSettingNum(db, "SMTP Port", 465));
+    const fromName = getSetting(db, "My Name", "");
+    const fromEmail = getSetting(db, "My Email", "") || smtpUser;
+
+    const attachment = resume
+      ? { fileName: resume.fileName, mimeType: "application/pdf", buffer: await readPdfBuffer(resume.storedName) }
+      : null;
+    if (resume && (!attachment || !attachment.buffer)) {
+      return { ok: false, error: `Resume file "${resume.fileName}" could not be loaded from storage.` };
+    }
+
+    try {
+      const result = await sendSmtpEmail({
+        host: smtpHost,
+        port: smtpPort,
+        user: smtpUser,
+        pass: smtpPass,
+        fromName,
+        fromEmail,
+        toEmail: validation.email,
+        subject: rendered.subject,
+        plainBody: rendered.plainBody,
+        htmlBody: rendered.htmlBody,
+        attachment,
+        inReplyTo: !isInitial ? contact.messageId : undefined,
+        references: !isInitial ? contact.messageId : undefined
+      });
+
+      // Reload fresh DB immediately before persisting so concurrent edits are never lost
+      const freshDb = loadDb();
+      const freshContact = freshDb.contacts.find((x) => x.id === id);
+      const freshQuota = getDailyQuota(freshDb);
+      freshDb.quota.count = freshQuota.used + 1;
+      const nowIso = new Date().toISOString();
+      if (freshContact) {
+        if (isInitial) {
+          freshContact.send = "Yes";
+          freshContact.emailStatus = "SENT";
+          freshContact.sentAt = nowIso;
+          freshContact.messageId = result.messageId;
+          freshContact.initialSubject = rendered.subject;
+          freshContact.replyStatus = freshContact.replyStatus || "No Reply";
+          freshContact.followUp1 = "Yes";
+          freshContact.followUp2 = "Yes";
+        } else if (stage === "FOLLOW_UP_1") {
+          freshContact.followUp1SentAt = nowIso;
+        } else if (stage === "FOLLOW_UP_2") {
+          freshContact.followUp2SentAt = nowIso;
+        }
+      }
+      delete freshDb.retryTimestamps[`${stage}:${id}`];
+
+      addLog(freshDb, {
+        action: stage,
+        contactId: id,
+        company: contact.company,
+        role: contact.role,
+        email: validation.email,
+        result: "SENT",
+        details: `Message-ID: ${result.messageId} | Profile: ${rendered.templateProfile}` +
+          (resume ? ` | Resume: ${resume.fileName}` : "")
+      });
+      saveDb(freshDb);
+      return {
+        ok: true,
+        mode: "SENT",
+        message: `Sent ${stage} to ${validation.email}` + (resume ? ` with ${resume.fileName}` : "") + "."
+      };
+    } catch (err) {
+      const msg = String(err && err.message || err);
+      const freshDb = loadDb();
+      const freshContact = freshDb.contacts.find((x) => x.id === id);
+      if (/quota|rate limit|daily limit|too many|limit exceeded/i.test(msg)) {
+        freshDb.quota.blockedDate = todayKey(freshDb);
+        freshDb.quota.blockedReason = msg.slice(0, 300);
+      }
+      if (isInitial && freshContact) freshContact.emailStatus = "FAILED";
+      freshDb.retryTimestamps[`${stage}:${id}`] = Date.now();
+      addLog(freshDb, {
+        action: stage,
+        contactId: id,
+        company: contact.company,
+        role: contact.role,
+        email: validation.email,
+        result: "FAILED",
+        error: msg
+      });
+      saveDb(freshDb);
+      return { ok: false, error: msg };
+    }
+  } finally {
+    inFlightContactIds.delete(id);
   }
 }
 
@@ -541,10 +597,14 @@ const server = http.createServer(async (req, res) => {
       return res.end(file);
     }
 
-    // Auth endpoints (username + password)
+    // Auth endpoints (username + password + rate limiting)
     if (method === "POST" && pathname === "/api/auth/login") {
       const db = loadDb();
       if (!isAuthRequired(db)) return sendJson(res, 200, { ok: true, username: "local" });
+      const clientIp = getClientIp(req);
+      if (!checkLoginRateLimit(clientIp)) {
+        return sendJson(res, 429, { ok: false, error: "Too many failed login attempts. Try again in 15 minutes." });
+      }
       const body = await readJsonBody(req);
       const inputUser = String(body.username || "").trim();
       const inputPass = String(body.password || "");
@@ -562,8 +622,10 @@ const server = http.createServer(async (req, res) => {
       }
 
       if (!matchedUser) {
+        recordLoginFailure(clientIp);
         return sendJson(res, 401, { ok: false, error: "Invalid username or password." });
       }
+      loginAttempts.delete(clientIp);
       const exp = Date.now() + 7 * 24 * 60 * 60 * 1000;
       const token = signSession(matchedUser, exp);
       const secureFlag = req.headers["x-forwarded-proto"] === "https" ? "; Secure" : "";
@@ -747,7 +809,7 @@ const server = http.createServer(async (req, res) => {
     if (method === "GET" && pathname === "/api/contacts/export.csv") {
       const db = loadDb();
       const csv = buildCsvExport(db.contacts);
-      const filename = `referral-studio-contacts-${todayKey()}.csv`;
+      const filename = `referral-studio-contacts-${todayKey(db)}.csv`;
       res.writeHead(200, {
         "Content-Type": "text/csv; charset=utf-8",
         "Content-Disposition": `attachment; filename="${filename}"`,
@@ -826,7 +888,7 @@ const server = http.createServer(async (req, res) => {
 
       if (method === "PATCH") {
         const body = await readJsonBody(req);
-        const c = db.contacts[idx];
+        const c = { ...db.contacts[idx] };
         if (body.company !== undefined) c.company = String(body.company).trim();
         if (body.role !== undefined) c.role = String(body.role).trim();
         if (body.jobUrl !== undefined) c.jobUrl = String(body.jobUrl).trim();
@@ -843,6 +905,13 @@ const server = http.createServer(async (req, res) => {
           if (c.replyStatus.toUpperCase() === "REPLIED" && !c.repliedAt) c.repliedAt = new Date().toISOString();
           if (!c.replyStatus) c.repliedAt = "";
         }
+        const v = validateContact(db, c);
+        if (!v.ok) return sendJson(res, 400, { ok: false, error: v.errors.join("; ") });
+        const key = contactKey(c);
+        if (db.contacts.some((other) => other.id !== c.id && contactKey(other) === key)) {
+          return sendJson(res, 409, { ok: false, error: "Another contact with the same Job + Email already exists." });
+        }
+        db.contacts[idx] = c;
         saveDb(db);
         return sendJson(res, 200, { ok: true, contact: c });
       }
@@ -916,7 +985,7 @@ const server = http.createServer(async (req, res) => {
       const db = loadDb();
       const c = db.contacts.find((x) => x.id === id);
       if (!c) return sendJson(res, 404, { ok: false, error: "Contact not found." });
-      const result = await processSendOne(db, c, stage);
+      const result = await processSendOne(id, stage);
       return sendJson(res, result.ok ? 200 : 400, result);
     }
 
@@ -933,7 +1002,7 @@ const server = http.createServer(async (req, res) => {
         if (c.send !== "Yes" || c.emailStatus === "SENT") continue;
         if (c.emailStatus === "FAILED" && (!retryEnabled || !isRetryAllowed(db, `INITIAL:${c.id}`))) continue;
         attempted++;
-        const r = await processSendOne(db, c, "INITIAL");
+        const r = await processSendOne(c.id, "INITIAL");
         if (r.ok) succeeded++;
         results.push({ id: c.id, email: c.email, ...r });
       }
@@ -971,7 +1040,7 @@ const server = http.createServer(async (req, res) => {
         if (!stage) continue;
 
         attempted++;
-        const r = await processSendOne(db, c, stage);
+        const r = await processSendOne(c.id, stage);
         if (r.ok) succeeded++;
       }
 
@@ -988,7 +1057,7 @@ const server = http.createServer(async (req, res) => {
       const body = await readJsonBody(req, 16 * 1024 * 1024);
       const target = String(body.target || "").trim().toUpperCase();
       const db = loadDb();
-      const meta = saveUploadedPdf(body.fileName, body.base64Data);
+      const meta = await saveUploadedPdf(body.fileName, body.base64Data);
 
       if (target === "DEFAULT" || target === "DATA_ANALYST" || target === "DATA_SCIENTIST") {
         db.resumes[target] = meta;
@@ -1030,7 +1099,7 @@ const server = http.createServer(async (req, res) => {
             if (item.clearSecret) existing.value = "";
             continue;
           }
-          existing.value = val;
+          existing.value = existing.secret ? encryptSecret(val) : val;
         } else {
           db.settings.push({ key, value: val, description: "Custom setting" });
         }
@@ -1157,6 +1226,9 @@ initStorage().then((storage) => {
       console.log("Note: APP_USERNAME/APP_PASSWORD not set (auth disabled for local use). Set them on Render before sharing publicly.");
     } else {
       console.log(`Username/password protection: ENABLED (user: ${APP_USERNAME})`);
+      if (!process.env.SESSION_SECRET) {
+        console.log("Security tip: set SESSION_SECRET in Render env vars for a dedicated signing key.");
+      }
     }
   });
 });
