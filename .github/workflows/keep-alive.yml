@@ -1,0 +1,16 @@
+name: Keep Render Scheduler Awake
+
+on:
+  schedule:
+    # Pings /api/health every 14 min during 04:00-11:59 UTC (09:30-17:29 IST)
+    # so Render Free stays awake throughout the 10:00-17:00 IST send window.
+    - cron: "*/14 4-11 * * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Referral Studio health endpoint
+        run: |
+          curl -fsS --max-time 60 "https://referral-studio.onrender.com/api/health" || true
